@@ -162,7 +162,7 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Install LLVM + Vulkan SDK
         run: |
-          choco install llvm ninja vulkan-sdk -y --no-progress
+          choco install llvm ninja vulkan-sdk innosetup -y --no-progress
           $vksdk = Get-ChildItem "C:\VulkanSDK" -Directory | Sort-Object Name -Descending | Select-Object -First 1
           echo "VULKAN_SDK=$($vksdk.FullName)" | Out-File $env:GITHUB_ENV -Append
           echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File $env:GITHUB_ENV -Append
@@ -212,10 +212,53 @@ jobs:
           Compress-Archive -Path "$env:PKG" -DestinationPath "dist/$env:PKG.zip"
           Get-FileHash "dist/$env:PKG.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $env:PKG.zip" } | Out-File -Encoding ascii "dist/$env:PKG.zip.sha256"
         shell: pwsh
+      # Setup exe next to the portable zip. The models folder is
+      # left out on purpose: Program Files is not writable, so the
+      # app falls back to %LOCALAPPDATA% for first-run downloads.
+      - name: Build setup exe with Inno Setup
+        run: |
+          $VER = (Select-String -Path Cargo.toml -Pattern '^version' | Select-Object -First 1).Line -replace '.*"([^"]+)".*','$1'
+          $SRC = Join-Path $PWD 'dist-install-src'
+          Copy-Item "dist/$env:PKG" $SRC -Recurse -Force
+          Remove-Item (Join-Path $SRC 'models') -Recurse -Force
+          $iss = @'
+          [Setup]
+          AppId={{B8E1F3A2-7C4D-4E9A-A1B2-C3D4E5F60718}
+          AppName=Speaking Partner
+          AppVersion={#MyAppVersion}
+          DefaultDirName={autopf}\SpeakingPartner
+          DefaultGroupName=Speaking Partner
+          DisableProgramGroupPage=yes
+          PrivilegesRequired=admin
+          OutputDir={#OutDir}
+          OutputBaseFilename=speaking-partner-{#MyAppVersion}-windows-x64-setup
+          Compression=lzma2
+          SolidCompression=yes
+          ArchitecturesAllowed=x64compatible
+          ArchitecturesInstallIn64BitMode=x64compatible
+          [Tasks]
+          Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
+          [Files]
+          Source: "{#PkgDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+          [Icons]
+          Name: "{group}\Speaking Partner"; Filename: "{app}\speaking-partner-desktop.exe"
+          Name: "{autodesktop}\Speaking Partner"; Filename: "{app}\speaking-partner-desktop.exe"; Tasks: desktopicon
+          [Run]
+          Filename: "{app}\speaking-partner-desktop.exe"; Description: "Launch Speaking Partner"; Flags: nowait postinstall skipifsilent
+          '@
+          Set-Content -Path 'speaking-partner.iss' -Value $iss
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DMyAppVersion=$VER" "/DPkgDir=$SRC" "/DOutDir=$PWD\dist" 'speaking-partner.iss'
+          if (-not (Test-Path "dist/speaking-partner-$VER-windows-x64-setup.exe")) { throw 'setup exe missing after ISCC' }
+          ls dist/*.exe
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.PKG }}
-          path: dist/${{ env.PKG }}.zip*
+          path: |
+            dist/${{ env.PKG }}.zip
+            dist/${{ env.PKG }}.zip.sha256
+            dist/*-setup.exe
 
   # Publishes only when BOTH platform jobs passed (needs). The
   # per-job attach steps are gone on purpose: a half release with
@@ -239,3 +282,4 @@ jobs:
             dist-assets/*.rpm
             dist-assets/*.zip
             dist-assets/*.zip.sha256
+            dist-assets/*-setup.exe
