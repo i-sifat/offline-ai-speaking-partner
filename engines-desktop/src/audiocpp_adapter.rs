@@ -31,6 +31,8 @@ use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::{Mutex, OnceLock};
 
+// Names mirror the C API on purpose.
+#[allow(non_camel_case_types)]
 mod ffi {
     use std::ffi::c_char;
 
