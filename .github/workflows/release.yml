@@ -62,6 +62,7 @@ jobs:
           find audiocpp-pkg -name 'LICENSE*' -exec cp {} "$OUT/LICENSES/audio.cpp-APACHE-2.0.txt" \; || true
           cp /usr/share/common-licenses/Apache-2.0 "$OUT/LICENSES/workspace-APACHE-2.0.txt" || true
           patchelf --set-rpath '$ORIGIN' "$OUT/lib/libaudiocpp.so" || true
+          find "$OUT/lib" -type f -name '*.so*' -exec strip --strip-all {} +
           printf 'Empty by design: run ../speaking-partner-desktop models download (verified by SHA-256).\n' > "$OUT/models/README-models.txt"
           cp scripts/PACKAGE_README_LINUX.md "$OUT/README.md" || true
           { echo "package: $PKG"; echo "built: $(date -u +%FT%TZ)";

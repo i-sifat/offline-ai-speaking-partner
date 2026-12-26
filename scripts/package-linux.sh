@@ -38,10 +38,13 @@ rm -rf "$OUT"
 mkdir -p "$OUT/lib" "$OUT/models" "$OUT/LICENSES"
 cp target/release/speaking-partner-desktop "$OUT/"
 # audio.cpp runtime (dlopen'ed; needs libggml*.so beside it)
-cp spikes/audio-cpp/libpkg/libs/libaudiocpp.so* "$OUT/lib/"
-cp spikes/audio-cpp/libpkg/libs/libggml*.so* "$OUT/lib/"
+cp -P spikes/audio-cpp/libpkg/libs/libaudiocpp.so* "$OUT/lib/"
+cp -P spikes/audio-cpp/libpkg/libs/libggml*.so* "$OUT/lib/"
 cp spikes/audio-cpp/libpkg/LICENSE "$OUT/LICENSES/audio.cpp-APACHE-2.0.txt"
 cp /usr/share/common-licenses/Apache-2.0 "$OUT/LICENSES/workspace-APACHE-2.0.txt" 2>/dev/null || true
+
+# upstream libs ship with symbol tables we don't need at runtime
+find "$OUT/lib" -type f -name '*.so*' -exec strip --strip-all {} +
 
 if [ -n "$PATCHELF" ]; then
   "$PATCHELF" --set-rpath '$ORIGIN' "$OUT/lib/libaudiocpp.so"
