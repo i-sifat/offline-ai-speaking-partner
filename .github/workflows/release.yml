@@ -171,6 +171,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-gnu
+      - name: Install the cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix \
+            binutils-mingw-w64-x86-64 mingw-w64-x86-64-dev \
+            libvulkan-dev spirv-headers glslc libclang-dev cmake
       - name: Build the Windows package (cross)
         run: bash scripts/package-windows.sh
         env:
