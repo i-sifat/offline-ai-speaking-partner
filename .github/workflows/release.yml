@@ -100,15 +100,17 @@ jobs:
           echo "VULKAN_SDK=$($vksdk.FullName)" | Out-File $env:GITHUB_ENV -Append
           echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File $env:GITHUB_ENV -Append
         shell: pwsh
-      # Ninja generator (via the cmake crate's CMAKE_GENERATOR env):
-      # the default VS generator + MSBuild parallelism races on
-      # vc145.pdb (C1041) inside ggml's vulkan-shaders-gen
-      # ExternalProject. Ninja+cl uses embedded debug info (/Z7),
-      # so there is no shared PDB to collide on.
+      # Ninja generator (via the cmake crate's CMAKE_GENERATOR env)
+      # plus _CL_=/FS: parallel cl.exe processes race on the shared
+      # .pdb (C1041) inside ggml's vulkan-shaders-gen ExternalProject,
+      # whose try_compile does not inherit the /FS flag llama's
+      # build script sets for the main project. _CL_ is read by cl
+      # itself, so it covers every invocation including sub-builds.
       - name: Build (release, MSVC + Vulkan)
         run: cargo build --release -p speaking-partner-desktop --features audiocpp,gpu,mic,gui
         env:
           CMAKE_GENERATOR: Ninja
+          _CL_: /FS
       - name: Fetch audio.cpp Windows runtime
         run: |
           New-Item -ItemType Directory -Force audiocpp-pkg | Out-Null
