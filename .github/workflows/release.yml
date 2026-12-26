@@ -37,7 +37,10 @@ jobs:
             cmake pkg-config libclang-dev \
             libvulkan-dev glslc spirv-headers \
             libasound2-dev libwayland-dev libxkbcommon-dev \
-            libfontconfig1-dev patchelf rpm
+            libfontconfig1-dev patchelf rpm \
+            gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix \
+            binutils-mingw-w64-x86-64 mingw-w64-x86-64-dev \
+            libclang-dev llvm
       - name: Core tests
         run: cargo test --workspace
       - name: Build (release, Vulkan)
@@ -155,99 +158,57 @@ jobs:
             dist/*.deb
             dist/*.rpm
 
+  # Cross-compile the Windows build with MinGW from the Linux job.
+  # The native MSVC job kept dying in pdb races (C1041) inside
+  # ggml's vulkan-shaders-gen ExternalProject: its nested cmake
+  # picks its own compiler and flags, so /FS, a cl wrapper, embedded
+  # debug info, serial and 4-job builds all failed the same way.
+  # gcc writes no pdbs, so the failure class is gone here.
   windows:
-    runs-on: windows-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - uses: ilammy/msvc-dev-cmd@v1
-      # _CL_=/FS alone did not reach ggml's vulkan-shaders-gen
-      # ExternalProject compiles. A tiny cl.cmd wrapper that
-      # appends /FS does: cmake picks it up via CC/CXX and the
-      # ExternalProject forwards CMAKE_C_COMPILER to sub-builds.
-      - name: Wrap cl with /FS
-        run: |
-          $realCl = (Get-Command cl.exe).Source
-          $dir = Join-Path $env:RUNNER_TEMP 'clwrap'
-          New-Item -ItemType Directory -Force $dir | Out-Null
-          $wrap = Join-Path $dir 'cl.cmd'
-          Set-Content $wrap "@echo off`r`n`"$realCl`" %* /FS`r`nexit /b %ERRORLEVEL%"
-          echo "CC_x86_64_pc_windows_msvc=$wrap" | Out-File $env:GITHUB_ENV -Append
-          echo "CXX_x86_64_pc_windows_msvc=$wrap" | Out-File $env:GITHUB_ENV -Append
-        shell: pwsh
-      - name: Install LLVM + Vulkan SDK
-        run: |
-          choco install llvm ninja vulkan-sdk innosetup -y --no-progress
-          $vksdk = Get-ChildItem "C:\VulkanSDK" -Directory | Sort-Object Name -Descending | Select-Object -First 1
-          echo "VULKAN_SDK=$($vksdk.FullName)" | Out-File $env:GITHUB_ENV -Append
-          echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File $env:GITHUB_ENV -Append
-        shell: pwsh
-      # Ninja generator (via the cmake crate's CMAKE_GENERATOR env)
-      # plus _CL_=/FS: parallel cl.exe processes race on the shared
-      # .pdb (C1041) inside ggml's vulkan-shaders-gen ExternalProject,
-      # whose try_compile does not inherit the /FS flag llama's
-      # build script sets for the main project. _CL_ is read by cl
-      # itself, so it covers every invocation including sub-builds.
-      - name: Build (release, MSVC + Vulkan)
-        run: |
-          cargo build --release -p speaking-partner-desktop --features audiocpp,gpu,mic,gui
-          if ($LASTEXITCODE -ne 0) {
-            cargo build --release -p speaking-partner-desktop --features audiocpp,gpu,mic,gui
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+        with:
+          targets: x86_64-pc-windows-gnu
+      - name: Build the Windows package (cross)
+        run: bash scripts/package-windows.sh
         env:
-          CMAKE_GENERATOR: Ninja
-          _CL_: /FS
-          # the pdb races survived /FS, embedded debug info and
-          # 4 jobs: ggml's vulkan-shaders-gen configure runs mid-build,
-          # regenerates build.ninja, and ninja restarts while compiles
-          # are in flight. One job at a time removes the restart
-          # collision entirely. Slower, but this only runs on tags.
-          CMAKE_MSVC_DEBUG_INFORMATION_FORMAT: Embedded
-          CARGO_BUILD_JOBS: "1"
-      - name: Smoke check (binary starts without any models)
-        run: |
-          .\target\release\speaking-partner-desktop.exe voices | Out-Null
-          .\target\release\speaking-partner-desktop.exe models list | Out-Null
+          MINGW_USR_BIN: /usr/bin
+          HOST_GLSLC: /usr/bin/glslc
+          HOST_VULKAN_HEADERS: /usr/include
+          HOST_SPIRV_HEADERS: /usr/include/spirv
+          SPIRV_CMAKE_DIR: /usr
+      - uses: actions/upload-artifact@v4
+        with:
+          name: speaking-partner-windows
+          path: |
+            dist/*windows-x64.zip
+            dist/*windows-x64.zip.sha256
+
+  # Setup exe built on a real Windows runner from the cross zip's
+  # contents. No compiler involved, just Inno Setup.
+  windows-setup:
+    runs-on: windows-latest
+    needs: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: speaking-partner-windows
+          path: pkg
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
         shell: pwsh
-      - name: Fetch audio.cpp Windows runtime
+      - name: Unpack and stage for the installer
         run: |
-          New-Item -ItemType Directory -Force audiocpp-pkg | Out-Null
-          curl.exe -sL -o audiocpp-pkg\lib.zip "https://github.com/0xShug0/audio.cpp/releases/download/${env:AUDIOCPP_VER}/audio-${env:AUDIOCPP_VER}-lib-windows-x64-vulkan-portable.zip"
-          Expand-Archive audiocpp-pkg\lib.zip -DestinationPath audiocpp-pkg\pkg -Force
-        shell: pwsh
-      - name: Assemble package
-        run: |
+          $zip = Get-ChildItem pkg/*.zip | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath pkg/unpacked -Force
+          $src = Join-Path $PWD 'dist-install-src'
+          Copy-Item 'pkg/unpacked/*' $src -Recurse -Force
+          if (Test-Path (Join-Path $src 'models')) { Remove-Item (Join-Path $src 'models') -Recurse -Force }
           $VER = (Select-String -Path Cargo.toml -Pattern '^version' | Select-Object -First 1).Line -replace '.*"([^"]+)".*','$1'
-          $PKG = "speaking-partner-$VER-windows-x64"
-          $OUT = "dist/$PKG"
-          New-Item -ItemType Directory -Force "$OUT/models" | Out-Null
-          New-Item -ItemType Directory -Force "$OUT/LICENSES" | Out-Null
-          Copy-Item target\release\speaking-partner-desktop.exe "$OUT/"
-          Copy-Item audiocpp-pkg\pkg\libs\*.dll "$OUT/"
-          Get-ChildItem "$OUT/ggml-cpu-*.dll" | Where-Object { $_.Name -notin @('ggml-cpu-x64.dll','ggml-cpu-haswell.dll') } | Remove-Item
-          Copy-Item audiocpp-pkg\pkg\LICENSE "$OUT/LICENSES/audio.cpp-APACHE-2.0.txt"
-          Get-ChildItem target\release\*.dll | Copy-Item -Destination "$OUT/" -ErrorAction SilentlyContinue
-          Copy-Item "C:\Program Files\Git\usr\share\doc\git\html\COPYING.txt" "$OUT/LICENSES/workspace-APACHE-2.0.txt" -ErrorAction SilentlyContinue
-          Set-Content "$OUT/models/README-models.txt" "Empty by design: run ..\speaking-partner-desktop.exe models download (verified by SHA-256)."
-          if (Test-Path scripts/PACKAGE_README_WINDOWS.md) { Copy-Item scripts/PACKAGE_README_WINDOWS.md "$OUT/README.md" }
-          "PKG=$PKG" | Out-File $env:GITHUB_ENV -Append
-          "$OUT" | Out-File $env:GITHUB_ENV -Append
-        shell: pwsh
-      - name: Zip package
-        run: |
-          Compress-Archive -Path "$env:PKG" -DestinationPath "dist/$env:PKG.zip"
-          Get-FileHash "dist/$env:PKG.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $env:PKG.zip" } | Out-File -Encoding ascii "dist/$env:PKG.zip.sha256"
-        shell: pwsh
-      # Setup exe next to the portable zip. The models folder is
-      # left out on purpose: Program Files is not writable, so the
-      # app falls back to %LOCALAPPDATA% for first-run downloads.
-      - name: Build setup exe with Inno Setup
-        run: |
-          $VER = (Select-String -Path Cargo.toml -Pattern '^version' | Select-Object -First 1).Line -replace '.*"([^"]+)".*','$1'
-          $SRC = Join-Path $PWD 'dist-install-src'
-          Copy-Item "dist/$env:PKG" $SRC -Recurse -Force
-          Remove-Item (Join-Path $SRC 'models') -Recurse -Force
           $iss = @'
           [Setup]
           AppId={{B8E1F3A2-7C4D-4E9A-A1B2-C3D4E5F60718}
@@ -275,23 +236,18 @@ jobs:
           '@
           Set-Content -Path 'speaking-partner.iss' -Value $iss
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          & $iscc "/DMyAppVersion=$VER" "/DPkgDir=$SRC" "/DOutDir=$PWD\dist" 'speaking-partner.iss'
+          & $iscc "/DMyAppVersion=$VER" "/DPkgDir=$src" "/DOutDir=$PWD\dist" 'speaking-partner.iss'
           if (-not (Test-Path "dist/speaking-partner-$VER-windows-x64-setup.exe")) { throw 'setup exe missing after ISCC' }
-          ls dist/*.exe
         shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.PKG }}
-          path: |
-            dist/${{ env.PKG }}.zip
-            dist/${{ env.PKG }}.zip.sha256
-            dist/*-setup.exe
-
+          name: speaking-partner-windows-setup
+          path: dist/*-setup.exe
   # Publishes only when BOTH platform jobs passed (needs). The
   # per-job attach steps are gone on purpose: a half release with
   # just one platform's package is worse than none.
   release:
-    needs: [linux, windows]
+    needs: [linux, windows, windows-setup]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     steps:
