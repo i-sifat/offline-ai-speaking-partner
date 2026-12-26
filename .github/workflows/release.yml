@@ -185,6 +185,7 @@ jobs:
           HOST_GLSLC: /usr/bin/glslc
           HOST_VULKAN_HEADERS: /usr/include
           HOST_SPIRV_HEADERS: /usr/include/spirv
+          HOST_VULKAN_SO: /usr/lib/x86_64-linux-gnu/libvulkan.so.1
           SPIRV_CMAKE_DIR: /usr
       - uses: actions/upload-artifact@v4
         with:
