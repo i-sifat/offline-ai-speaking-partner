@@ -61,6 +61,9 @@ jobs:
           find audiocpp-pkg -name 'libggml*.so*' -exec cp -P {} "$OUT/lib/" \;
           find audiocpp-pkg -name 'LICENSE*' -exec cp {} "$OUT/LICENSES/audio.cpp-APACHE-2.0.txt" \; || true
           cp /usr/share/common-licenses/Apache-2.0 "$OUT/LICENSES/workspace-APACHE-2.0.txt" || true
+          # ggml picks the best variant present by score and x64
+          # matches every x86_64 cpu, so three builds are enough
+          find "$OUT/lib" -name 'libggml-cpu-*.so*' ! -name 'libggml-cpu-x64.so*' ! -name 'libggml-cpu-haswell.so*' ! -name 'libggml-cpu-zen4.so*' -delete
           patchelf --set-rpath '$ORIGIN' "$OUT/lib/libaudiocpp.so" || true
           find "$OUT/lib" -type f -name '*.so*' -exec strip --strip-all {} +
           printf 'Empty by design: run ../speaking-partner-desktop models download (verified by SHA-256).\n' > "$OUT/models/README-models.txt"
@@ -127,6 +130,7 @@ jobs:
           New-Item -ItemType Directory -Force "$OUT/LICENSES" | Out-Null
           Copy-Item target\release\speaking-partner-desktop.exe "$OUT/"
           Copy-Item audiocpp-pkg\pkg\libs\*.dll "$OUT/"
+          Get-ChildItem "$OUT/ggml-cpu-*.dll" | Where-Object { $_.Name -notin @('ggml-cpu-x64.dll','ggml-cpu-haswell.dll') } | Remove-Item
           Copy-Item audiocpp-pkg\pkg\LICENSE "$OUT/LICENSES/audio.cpp-APACHE-2.0.txt"
           Get-ChildItem target\release\*.dll | Copy-Item -Destination "$OUT/" -ErrorAction SilentlyContinue
           Copy-Item "C:\Program Files\Git\usr\share\doc\git\html\COPYING.txt" "$OUT/LICENSES/workspace-APACHE-2.0.txt" -ErrorAction SilentlyContinue

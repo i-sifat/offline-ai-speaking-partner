@@ -112,6 +112,9 @@ rm -rf "$OUT"
 mkdir -p "$OUT/models" "$OUT/LICENSES"
 cp "$EXE" "$OUT/speaking-partner-desktop.exe"
 cp "$ADIR/pkg/libs/"*.dll "$OUT/"
+for f in "$OUT"/ggml-cpu-*.dll; do
+  case "$f" in *ggml-cpu-x64.dll|*ggml-cpu-haswell.dll) ;; *) rm -f "$f" ;; esac
+done
 cp "$ADIR/pkg/LICENSE" "$OUT/LICENSES/audio.cpp-APACHE-2.0.txt"
 cp /usr/share/common-licenses/Apache-2.0 "$OUT/LICENSES/workspace-APACHE-2.0.txt" 2>/dev/null || true
 

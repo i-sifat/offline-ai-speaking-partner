@@ -43,6 +43,10 @@ cp -P spikes/audio-cpp/libpkg/libs/libggml*.so* "$OUT/lib/"
 cp spikes/audio-cpp/libpkg/LICENSE "$OUT/LICENSES/audio.cpp-APACHE-2.0.txt"
 cp /usr/share/common-licenses/Apache-2.0 "$OUT/LICENSES/workspace-APACHE-2.0.txt" 2>/dev/null || true
 
+# ggml scores the variants it finds and x64 fits every x86_64 cpu,
+# so the other eleven builds are just dead weight in the package
+find "$OUT/lib" -name 'libggml-cpu-*.so*' ! -name 'libggml-cpu-x64.so*' ! -name 'libggml-cpu-haswell.so*' ! -name 'libggml-cpu-zen4.so*' -delete
+
 # upstream libs ship with symbol tables we don't need at runtime
 find "$OUT/lib" -type f -name '*.so*' -exec strip --strip-all {} +
 
