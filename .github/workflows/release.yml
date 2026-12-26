@@ -95,15 +95,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: ilammy/msvc-dev-cmd@v1
       - name: Install LLVM + Vulkan SDK
         run: |
-          choco install llvm vulkan-sdk -y --no-progress
+          choco install llvm ninja vulkan-sdk -y --no-progress
           $vksdk = Get-ChildItem "C:\VulkanSDK" -Directory | Sort-Object Name -Descending | Select-Object -First 1
           echo "VULKAN_SDK=$($vksdk.FullName)" | Out-File $env:GITHUB_ENV -Append
           echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File $env:GITHUB_ENV -Append
         shell: pwsh
+      # Ninja generator (via the cmake crate's CMAKE_GENERATOR env):
+      # the default VS generator + MSBuild parallelism races on
+      # vc145.pdb (C1041) inside ggml's vulkan-shaders-gen
+      # ExternalProject. Ninja+cl uses embedded debug info (/Z7),
+      # so there is no shared PDB to collide on.
       - name: Build (release, MSVC + Vulkan)
         run: cargo build --release -p speaking-partner-desktop --features audiocpp,gpu,mic,gui
+        env:
+          CMAKE_GENERATOR: Ninja
       - name: Fetch audio.cpp Windows runtime
         run: |
           New-Item -ItemType Directory -Force audiocpp-pkg | Out-Null
