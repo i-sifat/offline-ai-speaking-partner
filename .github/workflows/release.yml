@@ -198,11 +198,13 @@ jobs:
         env:
           CMAKE_GENERATOR: Ninja
           _CL_: /FS
-          # belt and braces against the pdb race: embedded debug
-          # info means cl never touches a shared .pdb at all, and
-          # fewer parallel jobs means less of everything else
+          # the pdb races survived /FS, embedded debug info and
+          # 4 jobs: ggml's vulkan-shaders-gen configure runs mid-build,
+          # regenerates build.ninja, and ninja restarts while compiles
+          # are in flight. One job at a time removes the restart
+          # collision entirely. Slower, but this only runs on tags.
           CMAKE_MSVC_DEBUG_INFORMATION_FORMAT: Embedded
-          CARGO_BUILD_JOBS: "4"
+          CARGO_BUILD_JOBS: "1"
       - name: Smoke check (binary starts without any models)
         run: |
           .\target\release\speaking-partner-desktop.exe voices | Out-Null
