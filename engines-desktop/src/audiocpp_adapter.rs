@@ -237,6 +237,7 @@ fn candidate_paths() -> Vec<PathBuf> {
             // Shipped layout: <exe>, <exe>/lib/<lib>, <prefix>/lib/<lib>
             out.push(dir.join(LIB_FILE));
             out.push(dir.join("lib").join(LIB_FILE));
+            out.push(dir.join("../lib/speaking-partner").join(LIB_FILE));
             out.push(dir.join("../lib").join(LIB_FILE));
         }
     }
