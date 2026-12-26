@@ -1,0 +1,42 @@
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b13709-4d2408eae
+model      : spikes/models/gemma-4-E2B-it-Q4_K_M.gguf
+ftype      : Q4_K - Medium
+modalities : text
+using custom system prompt
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Hi Sifat! Today we can focus on practicing your fluency and working on those 'th' sounds. How does that sound?
+
+[ Prompt: 227.4 t/s | Generation: 50.7 t/s ]
+
+> That's great to hear, Sifat! You're doing well. Just a small correction: it should be "I **think** English speaking is very fun." Try to focus on that 'th' sound in 'think'.
+
+[ Prompt: 215.1 t/s | Generation: 58.1 t/s ]
+
+> Your goal is to reach an IELTS speaking band 7. And your exam is in three months. Keep practicing!
+
+[ Prompt: 293.4 t/s | Generation: 56.9 t/s ]
+
+> 
+
+Exiting...

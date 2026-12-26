@@ -1,0 +1,61 @@
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b13709-4d2408eae
+model      : spikes/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Hi Sifat! It's nice to meet you. I'm an AI assistant here to help you with your language learning. How's your day going? Are you enjoying your studies and living in Dhaka? Let me know if you need any help with English or other things.
+
+[ Prompt: 254.0 t/s | Generation: 57.4 t/s ]
+
+> Hi Sifat! It's good to hear about your day at the market. The vegetable was fresh, but the price was very high. How are you enjoying your studies in Dhaka? Let me know if you need any help with English or other things.
+
+[ Prompt: 319.8 t/s | Generation: 87.5 t/s ]
+
+> Sure! "Price is high" is a singular statement. It means that one particular price is very high. On the other hand, "Prices are high" is a plural statement. It means that several prices are very high.
+
+[ Prompt: 285.3 t/s | Generation: 86.6 t/s ]
+
+> Sure! Here are the pronunciation tips for the words "think" and "three" for a Bengali speaker:
+
+For "think":
+- In Bengali, "think" is pronounced as /tʃɪŋ/ (with a hard 't' sound and a short 'i' sound).
+- It's important to emphasize the 't' sound, as it's a distinct sound in the Bengali language.
+- The 'i' sound should be short and clear, similar to the 'i' in the word "sit."
+
+For "three":
+- In Bengali, "three" is pronounced as /tʃoʊr/. (with a soft 't' sound and a long 'o' sound).
+- It's important to emphasize the 't' sound, as it's a distinct sound in the Bengali language.
+- The 'o' sound should be long, similar to the 'o' in the word "hot."
+
+Remember that pronunciation can vary depending on the accent and dialect of Bengali, but these guidelines should give you a good starting point.
+
+[ Prompt: 304.7 t/s | Generation: 86.8 t/s ]
+
+> Once upon a time, a mischievous cat hid a shiny object inside a shoebox. When the cat's owner came home from work, the cat was nowhere to be found, but the shoebox was opened to reveal a new found treasure. As the sun set in the sky, the cat watched with glee as its owner discovered the hidden treasure, feeling a sense of satisfaction and joy.
+
+[ Prompt: 345.0 t/s | Generation: 86.5 t/s ]
+
+> 
+
+Exiting...

@@ -1,0 +1,125 @@
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b13709-4d2408eae
+model      : spikes/models/Qwen3.5-9B-Q4_K_M.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Hello Sifat! It's great to meet you from Dhaka. Good luck with your IELTS preparation!
+
+Absolutely, we can definitely practice speaking today. Since I am an AI, I will act as your conversation partner. Here is how we can do this:
+
+1.  **Choose a Topic:** You can pick a topic from the official IELTS categories (e.g., Family, Hobbies, Travel, Work, Environment), or we can stick to one of the four exam sections:
+    *   **Part 1:** Short answers about familiar topics.
+    *   **Part 2:** A 2-minute monologue based on a cue card.
+    *   **Part 3:** Two-way discussion on more abstract ideas.
+    *   **General Conversation:** Casual chatting to build fluency.
+2.  **I Give Feedback:** After you speak (by typing your response), I will correct your grammar, suggest better vocabulary, and offer tips on how to make your answer more natural or structured for IELTS.
+
+**Would you like to start with a specific topic, or shall we begin with a simple Part 1 style question?**
+
+For example, if you want to start now, here is a common Part 1 question:
+
+> **"Do
+
+[ Prompt: 29.6 t/s | Generation: 22.0 t/s ]
+
+> Hello Sifat! That is a great start. It's good that you are practicing describing daily activities.
+
+However, there are a few important grammar points we need to fix so your English sounds natural and correct for the IELTS exam.
+
+### 📝 Corrections & Improvements
+
+**1. Tense Consistency (Past Simple)**
+Since you are talking about something that happened **yesterday**, you must use the **Past Simple** tense for all the verbs.
+*   ❌ *I go* → ✅ **I went**
+*   ❌ *I buyed* → ✅ **I bought** (Note: "Buyed" is not a word. The past form of "buy" is "bought").
+*   ❌ *My mother tell* → ✅ **My mother told** (or "told me to")
+
+**2. Structure of the Sentence**
+In English, when we say someone told us to do something, we usually use "told + object + to + verb."
+*   *Original:* ...because my mother tell me.
+*   *Better:* ...because my mother **told me to** buy them.
+
+**3. Articles**
+When referring to specific items like "vegetables"
+
+[ Prompt: 122.5 t/s | Generation: 22.9 t/s ]
+
+> Hello Sifat! That is a very kind thought. Buying a gift for a cousin is a lovely idea.
+
+However, there are a couple of small grammatical errors we need to fix to make this sentence sound natural for IELTS.
+
+### 📝 Corrections & Improvements
+
+**1. "Many" vs. "Much" / "A lot of"**
+*   **Rule:** We use **"many"** with countable nouns (things you can count, like *cars*, *books*, *people*). We use **"much"** with uncountable nouns (things we measure, like *water*, *money*, *time*).
+*   **Correction:** Since "money" is uncountable, we cannot say "many money."
+    *   ❌ *I am having many money...*
+    *   ✅ **I have a lot of money...** (Most common in spoken English)
+    *   ✅ **I have much money...** (Formal, but less common in daily speech)
+    *   ✅ **I am rich...** (Very natural alternative!)
+
+**2. Verb Choice: "Have" vs. "Earn/Save"**
+*   While "having money" is understandable, native speakers often say they **"have"** money rather
+
+[ Prompt: 122.9 t/s | Generation: 22.8 t/s ]
+
+> Hello Sifat! You are making good progress with describing daily habits. However, these sentences contain some common mistakes regarding **verb tenses**, **subject-verb agreement**, and **negation**.
+
+Here is the breakdown of the corrections:
+
+### 📝 Corrections & Improvements
+
+**1. Sentence 1: "She go to office every day."**
+*   **Subject-Verb Agreement:** When the subject is **She** (third person singular), we add an **-s** to the verb in the Present Simple tense.
+    *   ❌ *She go* → ✅ **She goes**
+*   **Articles:** We usually need an article before "office" unless it's part of a proper name.
+    *   *Better:* She goes **to the** office every day.
+*   **Preposition:** We often say "go **to** work" or "go **to** the office." Both are fine.
+    *   ✅ **She goes to the office every day.**
+
+**2. Sentence 2: "He don't likes coffee."**
+*   **Negation Rule:** With "He" (third person singular), we use **doesn't** (does not), not "don't."
+
+[ Prompt: 121.2 t/s | Generation: 22.7 t/s ]
+
+> Hello Sifat! You are trying to describe time periods and specific past events, which is perfect for IELTS Part 1 and Part 3.
+
+However, there are two main grammar rules we need to apply here: **Present Perfect** for actions starting in the past and continuing now, and **Past Simple** for completed actions in the past.
+
+### 📝 Corrections & Improvements
+
+**1. Sentence 1: "I live in Bangladesh from 2020."**
+*   **Tense Issue:** When we talk about an action that started in the past (2020) and is still true now, we use the **Present Perfect** tense. We cannot use "live" (Present Simple) with "from 2020."
+    *   ❌ *I live...*
+    *   ✅ **I have lived...**
+*   **Preposition:** When giving a starting year, we use **"since."** We use "from" for a duration (e.g., "from 2020 to 2023").
+    *   *Better:* ...**since** 2020.
+*   **Combined Correction:**
+    *   ✅ **I have lived in Bangladesh since
+
+[ Prompt: 122.2 t/s | Generation: 22.6 t/s ]
+
+> 
+
+Exiting...

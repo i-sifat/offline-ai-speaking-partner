@@ -1,0 +1,99 @@
+[
+  {
+    "engine": "sherpa-onnx Moonshine tiny int8 (CPU, 4 threads)",
+    "load_s": 0.853,
+    "rows": [
+      {
+        "file": "0.wav",
+        "decode_s": 0.141,
+        "word_errors": 0,
+        "hypothesis": "After early nightfall, the yellow lamps would light up here and there the squalid quarter of the brothels."
+      },
+      {
+        "file": "1.wav",
+        "decode_s": 0.345,
+        "word_errors": 2,
+        "hypothesis": "God, as a direct consequence of the sin which man thus punished, had given her a lovely child, whose place was on that same dishonoured bosom to connect her parent, forever with the race and descent of mortals, and to be finally a blessed soul in heaven."
+      },
+      {
+        "file": "8k.wav",
+        "decode_s": 0.078,
+        "word_errors": 1,
+        "hypothesis": "Yet these thoughts affected Hester Prin less with hope than apprehension."
+      }
+    ],
+    "wer": 0.039
+  },
+  {
+    "engine": "audio.cpp Moonshine Tiny Q8 (vulkan)",
+    "rows": [
+      {
+        "file": "0.wav",
+        "wall_incl_load_s": 0.306,
+        "word_errors": 0,
+        "hypothesis": "After early nightfall, the yellow lamps would light up here and there the squalid quarter of the brothels."
+      },
+      {
+        "file": "1.wav",
+        "wall_incl_load_s": 0.264,
+        "word_errors": 3,
+        "hypothesis": "God, as a direct consequence of the sin which man thus punished, had given her a lovely child, whose place was on that same dishonored bosom to connect her parent forever with the race and descent of mortals, and to be finally a blessed soul in heaven."
+      },
+      {
+        "file": "8k.wav",
+        "wall_incl_load_s": 0.164,
+        "word_errors": 2,
+        "hypothesis": "Yet these thoughts affected Hester Prin left with hope than apprehension."
+      }
+    ],
+    "wer": 0.0649
+  },
+  {
+    "engine": "audio.cpp Moonshine Tiny Q8 (cpu)",
+    "rows": [
+      {
+        "file": "0.wav",
+        "wall_incl_load_s": 0.195,
+        "word_errors": 0,
+        "hypothesis": "After early nightfall, the yellow lamps would light up here and there the squalid quarter of the brothels."
+      },
+      {
+        "file": "1.wav",
+        "wall_incl_load_s": 0.354,
+        "word_errors": 3,
+        "hypothesis": "God, as a direct consequence of the sin which man thus punished, had given her a lovely child, whose place was on that same dishonored bosom to connect her parent forever with the race and descent of mortals, and to be finally a blessed soul in heaven."
+      },
+      {
+        "file": "8k.wav",
+        "wall_incl_load_s": 0.169,
+        "word_errors": 2,
+        "hypothesis": "Yet these thoughts affected Hester Prin left with hope than apprehension."
+      }
+    ],
+    "wer": 0.0649
+  },
+  {
+    "engine": "audio.cpp Moonshine Small Q8 (vulkan)",
+    "rows": [
+      {
+        "file": "0.wav",
+        "wall_incl_load_s": 0.376,
+        "word_errors": 0,
+        "hypothesis": "After early nightfall, the yellow lamps would light up here and there the squalid quarter of the brothels."
+      },
+      {
+        "file": "1.wav",
+        "wall_incl_load_s": 0.516,
+        "word_errors": 3,
+        "hypothesis": "God, as a direct consequence of the sin which man thus punished, had given her a lovely child, whose place was on that same dishonored bosom, to connect her parent forever with the race and descent of mortals, and to be finally a blessed soul in heaven."
+      },
+      {
+        "file": "8k.wav",
+        "wall_incl_load_s": 0.31,
+        "word_errors": 0,
+        "hypothesis": "Yet these thoughts affected Hester Prynne less with hope than apprehension."
+      }
+    ],
+    "wer": 0.039
+  }
+]

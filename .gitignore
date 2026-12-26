@@ -1,0 +1,13 @@
+/target
+models/*.gguf
+models/*.onnx
+*.db
+*.sqlite3
+# Spike artefacts: downloaded engines, models, venvs, build trees.
+# Reproducible via the URLs/commands recorded in IMPLEMENTATION_STATUS.md.
+spikes/
+dist/
+benchmark-results/tts-audio/
+*.wav
+.env
+.DS_Store

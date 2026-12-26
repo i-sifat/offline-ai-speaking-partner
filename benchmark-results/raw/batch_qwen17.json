@@ -1,0 +1,89 @@
+qwen17 vulkan rc= 1 wall= 1.33
+qwen17 cpu rc= 1 wall= 1.05
+{
+  "tag": "qwen17",
+  "family": "qwen3_tts",
+  "model": "spikes/audio-cpp/models/qwen3-tts-12hz-1.7b-customvoice-q8_0.gguf",
+  "backends": {
+    "vulkan": {
+      "rc": 1,
+      "wall_s": 1.33,
+      "rows": [
+        {
+          "label": "neutral",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "happy",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "sad",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "emphasis",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "question",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "long",
+          "rtf": null,
+          "audio_s": null
+        }
+      ],
+      "tail": "48SP (RADV POLARIS10) (radv) | uma: 0 | fp16: 0 | bf16: 0 | warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none\nload_backend: loaded Vulkan backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-vulkan.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: Qwen3 custom voice prefill requires speaker\n"
+    },
+    "cpu": {
+      "rc": 1,
+      "wall_s": 1.05,
+      "rows": [
+        {
+          "label": "neutral",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "happy",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "sad",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "emphasis",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "question",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "long",
+          "rtf": null,
+          "audio_s": null
+        }
+      ],
+      "tail": "48SP (RADV POLARIS10) (radv) | uma: 0 | fp16: 0 | bf16: 0 | warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none\nload_backend: loaded Vulkan backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-vulkan.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: Qwen3 custom voice prefill requires speaker\n"
+    }
+  },
+  "demo_1min": {
+    "rc": 1,
+    "wall_s": 1.28,
+    "audio_s": 0,
+    "rtf_mean": null
+  }
+}

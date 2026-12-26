@@ -1,0 +1,50 @@
+[package]
+name = "speaking-partner-engines-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Desktop engine adapters (sherpa-onnx ASR/TTS) behind core traits"
+
+[dependencies]
+speaking-partner-core = { path = "../core" }
+serde_json = "1"
+# Safe Rust wrapper over the sherpa-onnx C API (RAII types).
+# NOTE: its build script downloads a matching prebuilt native archive
+# at BUILD time (or uses SHERPA_ONNX_LIB_DIR / SHERPA_ONNX_ARCHIVE_DIR
+# when set). Shared linking is used (not the default static) because
+# statically linking sherpa-onnx together with llama-cpp-sys in one
+# binary crashes in static initialization on this host (bad_alloc
+# before main; each library works alone). There is no runtime
+# download. See docs.rs/sherpa-onnx setup section.
+sherpa-onnx = { version = "2.0.4", default-features = false, features = ["shared"] }
+# Optional llama.cpp binding (Phase 2.2 spike). Off by default so the
+# sherpa-only build stays fast; enable with --features llama-cpu.
+# The crate compiles its vendored llama.cpp at build time.
+llama-cpp-2 = { version = "0.1.161", optional = true, features = ["sampler"] }
+encoding_rs = { version = "0.8", optional = true }
+
+[features]
+llama-cpu = ["dep:llama-cpp-2", "dep:encoding_rs"]
+# audio.cpp GGUF adapters (Vulkan primary path). Links libaudiocpp.so
+# via build.rs (AUDIOCPP_LIB_DIR, default spikes/audio-cpp/libpkg/libs).
+audiocpp = []
+# Vulkan GPU offload (llama-cpp-2 `vulkan` feature). Build-time needs a
+# Vulkan SDK: set VULKAN_SDK to a dir with include/, lib/, bin/glslc
+# (on this dev host: extracted .debs under spikes/tools/vulkan-sdk).
+llama-vulkan = ["llama-cpu", "llama-cpp-2/vulkan"]
+
+[[example]]
+name = "audiocpp_spike"
+required-features = ["audiocpp"]
+
+[[example]]
+name = "llama_spike"
+required-features = ["llama-cpu"]
+
+[[example]]
+name = "llama_init_check"
+required-features = ["llama-cpu"]
+
+[[example]]
+name = "llama_direct"
+required-features = ["llama-cpu"]

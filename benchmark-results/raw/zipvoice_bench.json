@@ -1,0 +1,47 @@
+{
+  "load_s": 1.8,
+  "sentences": [
+    {
+      "label": "neutral",
+      "synth_s": 4.016,
+      "audio_s": 3.67,
+      "rtf": 1.096,
+      "wav": "../../benchmark-results/tts-audio/zipvoice_neutral.wav"
+    },
+    {
+      "label": "happy",
+      "synth_s": 5.032,
+      "audio_s": 4.85,
+      "rtf": 1.038,
+      "wav": "../../benchmark-results/tts-audio/zipvoice_happy.wav"
+    },
+    {
+      "label": "sad",
+      "synth_s": 4.332,
+      "audio_s": 6.25,
+      "rtf": 0.693,
+      "wav": "../../benchmark-results/tts-audio/zipvoice_sad.wav"
+    },
+    {
+      "label": "emphasis",
+      "synth_s": 4.734,
+      "audio_s": 5.21,
+      "rtf": 0.909,
+      "wav": "../../benchmark-results/tts-audio/zipvoice_emphasis.wav"
+    },
+    {
+      "label": "question",
+      "synth_s": 4.014,
+      "audio_s": 4.19,
+      "rtf": 0.959,
+      "wav": "../../benchmark-results/tts-audio/zipvoice_question.wav"
+    },
+    {
+      "label": "long",
+      "synth_s": 9.207,
+      "audio_s": 9.2,
+      "rtf": 1.001,
+      "wav": "../../benchmark-results/tts-audio/zipvoice_long.wav"
+    }
+  ]
+}

@@ -1,0 +1,165 @@
+{
+  "provider_probe": {
+    "vulkan_validate": true,
+    "vulkan_samples": 20952
+  },
+  "kokoro": {
+    "load_s": 2.06,
+    "sentences": [
+      {
+        "label": "neutral",
+        "text": "Hello. This is a short speaking test.",
+        "synth_s": 3.559,
+        "audio_s": 2.6,
+        "rtf": 1.367,
+        "wav": "../../benchmark-results/tts-audio/kokoro_neutral.wav"
+      },
+      {
+        "label": "happy",
+        "text": "Wow, that's fantastic! I am so happy to see you today!",
+        "synth_s": 4.09,
+        "audio_s": 3.17,
+        "rtf": 1.292,
+        "wav": "../../benchmark-results/tts-audio/kokoro_happy.wav"
+      },
+      {
+        "label": "sad",
+        "text": "Oh no, I am really sad that we lost the match.",
+        "synth_s": 3.513,
+        "audio_s": 2.88,
+        "rtf": 1.22,
+        "wav": "../../benchmark-results/tts-audio/kokoro_sad.wav"
+      },
+      {
+        "label": "emphasis",
+        "text": "Please stop! That is absolutely not acceptable!",
+        "synth_s": 3.746,
+        "audio_s": 2.88,
+        "rtf": 1.302,
+        "wav": "../../benchmark-results/tts-audio/kokoro_emphasis.wav"
+      },
+      {
+        "label": "question",
+        "text": "Are you really coming to Dhaka tomorrow?",
+        "synth_s": 3.14,
+        "audio_s": 2.45,
+        "rtf": 1.283,
+        "wav": "../../benchmark-results/tts-audio/kokoro_question.wav"
+      },
+      {
+        "label": "long",
+        "text": "Yesterday I went to the market and bought some vegetables, but the prices were very high.",
+        "synth_s": 6.786,
+        "audio_s": 5.36,
+        "rtf": 1.266,
+        "wav": "../../benchmark-results/tts-audio/kokoro_long.wav"
+      }
+    ]
+  },
+  "pocket": {
+    "load_s": 0.62,
+    "sentences": [
+      {
+        "label": "neutral",
+        "text": "Hello. This is a short speaking test.",
+        "synth_s": 1.298,
+        "audio_s": 2.29,
+        "rtf": 0.568,
+        "wav": "../../benchmark-results/tts-audio/pocket_neutral.wav"
+      },
+      {
+        "label": "happy",
+        "text": "Wow, that's fantastic! I am so happy to see you today!",
+        "synth_s": 1.823,
+        "audio_s": 3.3,
+        "rtf": 0.553,
+        "wav": "../../benchmark-results/tts-audio/pocket_happy.wav"
+      },
+      {
+        "label": "sad",
+        "text": "Oh no, I am really sad that we lost the match.",
+        "synth_s": 1.498,
+        "audio_s": 2.96,
+        "rtf": 0.506,
+        "wav": "../../benchmark-results/tts-audio/pocket_sad.wav"
+      },
+      {
+        "label": "emphasis",
+        "text": "Please stop! That is absolutely not acceptable!",
+        "synth_s": 1.467,
+        "audio_s": 2.7,
+        "rtf": 0.543,
+        "wav": "../../benchmark-results/tts-audio/pocket_emphasis.wav"
+      },
+      {
+        "label": "question",
+        "text": "Are you really coming to Dhaka tomorrow?",
+        "synth_s": 1.007,
+        "audio_s": 1.92,
+        "rtf": 0.524,
+        "wav": "../../benchmark-results/tts-audio/pocket_question.wav"
+      },
+      {
+        "label": "long",
+        "text": "Yesterday I went to the market and bought some vegetables, but the prices were very high.",
+        "synth_s": 2.175,
+        "audio_s": 4.33,
+        "rtf": 0.502,
+        "wav": "../../benchmark-results/tts-audio/pocket_long.wav"
+      }
+    ]
+  },
+  "supertonic": {
+    "load_s": 0.58,
+    "sentences": [
+      {
+        "label": "neutral",
+        "text": "Hello. This is a short speaking test.",
+        "synth_s": 0.764,
+        "audio_s": 3.14,
+        "rtf": 0.243,
+        "wav": "../../benchmark-results/tts-audio/supertonic_neutral.wav"
+      },
+      {
+        "label": "happy",
+        "text": "Wow, that's fantastic! I am so happy to see you today!",
+        "synth_s": 0.965,
+        "audio_s": 4.64,
+        "rtf": 0.208,
+        "wav": "../../benchmark-results/tts-audio/supertonic_happy.wav"
+      },
+      {
+        "label": "sad",
+        "text": "Oh no, I am really sad that we lost the match.",
+        "synth_s": 0.852,
+        "audio_s": 3.42,
+        "rtf": 0.249,
+        "wav": "../../benchmark-results/tts-audio/supertonic_sad.wav"
+      },
+      {
+        "label": "emphasis",
+        "text": "Please stop! That is absolutely not acceptable!",
+        "synth_s": 0.86,
+        "audio_s": 4.42,
+        "rtf": 0.195,
+        "wav": "../../benchmark-results/tts-audio/supertonic_emphasis.wav"
+      },
+      {
+        "label": "question",
+        "text": "Are you really coming to Dhaka tomorrow?",
+        "synth_s": 0.61,
+        "audio_s": 2.77,
+        "rtf": 0.22,
+        "wav": "../../benchmark-results/tts-audio/supertonic_question.wav"
+      },
+      {
+        "label": "long",
+        "text": "Yesterday I went to the market and bought some vegetables, but the prices were very high.",
+        "synth_s": 1.165,
+        "audio_s": 5.84,
+        "rtf": 0.199,
+        "wav": "../../benchmark-results/tts-audio/supertonic_long.wav"
+      }
+    ]
+  }
+}

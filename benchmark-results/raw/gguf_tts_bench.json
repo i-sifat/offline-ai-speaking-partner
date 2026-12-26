@@ -1,0 +1,266 @@
+supertonic vulkan done
+supertonic cpu done
+pocket vulkan done
+pocket cpu done
+moss_nano vulkan done
+moss_nano cpu done
+{
+  "supertonic": {
+    "vulkan": [
+      {
+        "label": "neutral",
+        "wall_s": 0.68,
+        "audio_s": 3.06,
+        "sr": 44100,
+        "rtf_incl_load": 0.222,
+        "wav": "benchmark-results/tts-audio/gguf_supertonic_neutral_vulkan.wav"
+      },
+      {
+        "label": "happy",
+        "wall_s": 0.76,
+        "audio_s": 4.52,
+        "sr": 44100,
+        "rtf_incl_load": 0.169,
+        "wav": "benchmark-results/tts-audio/gguf_supertonic_happy_vulkan.wav"
+      },
+      {
+        "label": "sad",
+        "wall_s": 0.68,
+        "audio_s": 3.34,
+        "sr": 44100,
+        "rtf_incl_load": 0.203,
+        "wav": "benchmark-results/tts-audio/gguf_supertonic_sad_vulkan.wav"
+      },
+      {
+        "label": "emphasis",
+        "wall_s": 0.7,
+        "audio_s": 4.3,
+        "sr": 44100,
+        "rtf_incl_load": 0.163,
+        "wav": "benchmark-results/tts-audio/gguf_supertonic_emphasis_vulkan.wav"
+      },
+      {
+        "label": "question",
+        "wall_s": 0.67,
+        "audio_s": 2.7,
+        "sr": 44100,
+        "rtf_incl_load": 0.247,
+        "wav": "benchmark-results/tts-audio/gguf_supertonic_question_vulkan.wav"
+      },
+      {
+        "label": "long",
+        "wall_s": 0.76,
+        "audio_s": 5.69,
+        "sr": 44100,
+        "rtf_incl_load": 0.134,
+        "wav": "benchmark-results/tts-audio/gguf_supertonic_long_vulkan.wav"
+      }
+    ],
+    "cpu": [
+      {
+        "label": "neutral",
+        "wall_s": 1.13,
+        "audio_s": 3.06,
+        "sr": 44100,
+        "rtf_incl_load": 0.371,
+        "wav": "benchmark-results/tts-audio/gguf_supertonic_neutral_cpu.wav"
+      },
+      {
+        "label": "happy",
+        "wall_s": 1.52,
+        "audio_s": 4.52,
+        "sr": 44100,
+        "rtf_incl_load": 0.336,
+        "wav": "benchmark-results/tts-audio/gguf_supertonic_happy_cpu.wav"
+      },
+      {
+        "label": "sad",
+        "wall_s": 1.23,
+        "audio_s": 3.34,
+        "sr": 44100,
+        "rtf_incl_load": 0.37,
+        "wav": "benchmark-results/tts-audio/gguf_supertonic_sad_cpu.wav"
+      },
+      {
+        "label": "emphasis",
+        "wall_s": 1.47,
+        "audio_s": 4.3,
+        "sr": 44100,
+        "rtf_incl_load": 0.341,
+        "wav": "benchmark-results/tts-audio/gguf_supertonic_emphasis_cpu.wav"
+      },
+      {
+        "label": "question",
+        "wall_s": 1.1,
+        "audio_s": 2.7,
+        "sr": 44100,
+        "rtf_incl_load": 0.408,
+        "wav": "benchmark-results/tts-audio/gguf_supertonic_question_cpu.wav"
+      },
+      {
+        "label": "long",
+        "wall_s": 1.74,
+        "audio_s": 5.69,
+        "sr": 44100,
+        "rtf_incl_load": 0.306,
+        "wav": "benchmark-results/tts-audio/gguf_supertonic_long_cpu.wav"
+      }
+    ]
+  },
+  "pocket": {
+    "vulkan": [
+      {
+        "label": "neutral",
+        "error": "an.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: failed to open safetensors file: /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/models/embeddings/alba.safetensors; the file may be missing, malformed, or placed in the wrong location\n"
+      },
+      {
+        "label": "happy",
+        "error": "an.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: failed to open safetensors file: /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/models/embeddings/alba.safetensors; the file may be missing, malformed, or placed in the wrong location\n"
+      },
+      {
+        "label": "sad",
+        "error": "an.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: failed to open safetensors file: /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/models/embeddings/alba.safetensors; the file may be missing, malformed, or placed in the wrong location\n"
+      },
+      {
+        "label": "emphasis",
+        "error": "an.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: failed to open safetensors file: /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/models/embeddings/alba.safetensors; the file may be missing, malformed, or placed in the wrong location\n"
+      },
+      {
+        "label": "question",
+        "error": "an.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: failed to open safetensors file: /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/models/embeddings/alba.safetensors; the file may be missing, malformed, or placed in the wrong location\n"
+      },
+      {
+        "label": "long",
+        "error": "an.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: failed to open safetensors file: /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/models/embeddings/alba.safetensors; the file may be missing, malformed, or placed in the wrong location\n"
+      }
+    ],
+    "cpu": [
+      {
+        "label": "neutral",
+        "error": "an.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: failed to open safetensors file: /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/models/embeddings/alba.safetensors; the file may be missing, malformed, or placed in the wrong location\n"
+      },
+      {
+        "label": "happy",
+        "error": "an.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: failed to open safetensors file: /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/models/embeddings/alba.safetensors; the file may be missing, malformed, or placed in the wrong location\n"
+      },
+      {
+        "label": "sad",
+        "error": "an.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: failed to open safetensors file: /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/models/embeddings/alba.safetensors; the file may be missing, malformed, or placed in the wrong location\n"
+      },
+      {
+        "label": "emphasis",
+        "error": "an.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: failed to open safetensors file: /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/models/embeddings/alba.safetensors; the file may be missing, malformed, or placed in the wrong location\n"
+      },
+      {
+        "label": "question",
+        "error": "an.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: failed to open safetensors file: /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/models/embeddings/alba.safetensors; the file may be missing, malformed, or placed in the wrong location\n"
+      },
+      {
+        "label": "long",
+        "error": "an.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: failed to open safetensors file: /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/models/embeddings/alba.safetensors; the file may be missing, malformed, or placed in the wrong location\n"
+      }
+    ]
+  },
+  "moss_nano": {
+    "vulkan": [
+      {
+        "label": "neutral",
+        "wall_s": 0.98,
+        "audio_s": 2.8,
+        "sr": 48000,
+        "rtf_incl_load": 0.349,
+        "wav": "benchmark-results/tts-audio/gguf_moss_nano_neutral_vulkan.wav"
+      },
+      {
+        "label": "happy",
+        "wall_s": 0.7,
+        "audio_s": 2.96,
+        "sr": 48000,
+        "rtf_incl_load": 0.238,
+        "wav": "benchmark-results/tts-audio/gguf_moss_nano_happy_vulkan.wav"
+      },
+      {
+        "label": "sad",
+        "wall_s": 0.76,
+        "audio_s": 3.36,
+        "sr": 48000,
+        "rtf_incl_load": 0.225,
+        "wav": "benchmark-results/tts-audio/gguf_moss_nano_sad_vulkan.wav"
+      },
+      {
+        "label": "emphasis",
+        "wall_s": 0.92,
+        "audio_s": 4.48,
+        "sr": 48000,
+        "rtf_incl_load": 0.205,
+        "wav": "benchmark-results/tts-audio/gguf_moss_nano_emphasis_vulkan.wav"
+      },
+      {
+        "label": "question",
+        "wall_s": 0.73,
+        "audio_s": 3.12,
+        "sr": 48000,
+        "rtf_incl_load": 0.233,
+        "wav": "benchmark-results/tts-audio/gguf_moss_nano_question_vulkan.wav"
+      },
+      {
+        "label": "long",
+        "wall_s": 1.0,
+        "audio_s": 5.04,
+        "sr": 48000,
+        "rtf_incl_load": 0.199,
+        "wav": "benchmark-results/tts-audio/gguf_moss_nano_long_vulkan.wav"
+      }
+    ],
+    "cpu": [
+      {
+        "label": "neutral",
+        "wall_s": 1.23,
+        "audio_s": 3.44,
+        "sr": 48000,
+        "rtf_incl_load": 0.357,
+        "wav": "benchmark-results/tts-audio/gguf_moss_nano_neutral_cpu.wav"
+      },
+      {
+        "label": "happy",
+        "wall_s": 1.45,
+        "audio_s": 4.4,
+        "sr": 48000,
+        "rtf_incl_load": 0.329,
+        "wav": "benchmark-results/tts-audio/gguf_moss_nano_happy_cpu.wav"
+      },
+      {
+        "label": "sad",
+        "wall_s": 1.16,
+        "audio_s": 3.6,
+        "sr": 48000,
+        "rtf_incl_load": 0.322,
+        "wav": "benchmark-results/tts-audio/gguf_moss_nano_sad_cpu.wav"
+      },
+      {
+        "label": "emphasis",
+        "wall_s": 1.35,
+        "audio_s": 4.24,
+        "sr": 48000,
+        "rtf_incl_load": 0.318,
+        "wav": "benchmark-results/tts-audio/gguf_moss_nano_emphasis_cpu.wav"
+      },
+      {
+        "label": "question",
+        "wall_s": 1.05,
+        "audio_s": 3.2,
+        "sr": 48000,
+        "rtf_incl_load": 0.329,
+        "wav": "benchmark-results/tts-audio/gguf_moss_nano_question_cpu.wav"
+      },
+      {
+        "label": "long",
+        "wall_s": 1.6,
+        "audio_s": 5.04,
+        "sr": 48000,
+        "rtf_incl_load": 0.318,
+        "wav": "benchmark-results/tts-audio/gguf_moss_nano_long_cpu.wav"
+      }
+    ]
+  }
+}

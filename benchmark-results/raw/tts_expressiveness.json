@@ -1,0 +1,188 @@
+{
+  "kokoro": {
+    "emphasis": {
+      "median_f0_hz": 144.6,
+      "f0_range_hz": 158.6,
+      "rms_dbfs": -23.1,
+      "voiced_ratio": 0.743,
+      "final_rise_hz": -31.7,
+      "hypothesis": "Please stop that is absolutely not acceptable.",
+      "word_errors": 0,
+      "wer": 0.0
+    },
+    "happy": {
+      "median_f0_hz": 146.3,
+      "f0_range_hz": 154.4,
+      "rms_dbfs": -23.3,
+      "voiced_ratio": 0.764,
+      "final_rise_hz": -43.2,
+      "hypothesis": "While fantastic, I am so happy to see you today.",
+      "word_errors": 2,
+      "wer": 0.182
+    },
+    "long": {
+      "median_f0_hz": 142.0,
+      "f0_range_hz": 143.9,
+      "rms_dbfs": -22.9,
+      "voiced_ratio": 0.776,
+      "final_rise_hz": -35.9,
+      "hypothesis": "Yesterday I went to the market and bought some vegetables, but the prices were very high.",
+      "word_errors": 0,
+      "wer": 0.0
+    },
+    "neutral": {
+      "median_f0_hz": 150.9,
+      "f0_range_hz": 193.8,
+      "rms_dbfs": -22.6,
+      "voiced_ratio": 0.685,
+      "final_rise_hz": -20.3,
+      "hypothesis": "Hello, this is a shot-speaking test.",
+      "word_errors": 2,
+      "wer": 0.286
+    },
+    "question": {
+      "median_f0_hz": 138.7,
+      "f0_range_hz": 75.6,
+      "rms_dbfs": -22.6,
+      "voiced_ratio": 0.73,
+      "final_rise_hz": -34.3,
+      "hypothesis": "Are you really coming to Daca tomorrow?",
+      "word_errors": 1,
+      "wer": 0.143
+    },
+    "sad": {
+      "median_f0_hz": 147.2,
+      "f0_range_hz": 154.1,
+      "rms_dbfs": -23.2,
+      "voiced_ratio": 0.764,
+      "final_rise_hz": 13.0,
+      "hypothesis": "Oh, no, I am really sad that we lost the match.",
+      "word_errors": 0,
+      "wer": 0.0
+    }
+  },
+  "pocket": {
+    "emphasis": {
+      "median_f0_hz": 212.4,
+      "f0_range_hz": 69.5,
+      "rms_dbfs": -20.9,
+      "voiced_ratio": 0.59,
+      "final_rise_hz": -26.2,
+      "hypothesis": "We stop. That is absolutely not acceptable.",
+      "word_errors": 1,
+      "wer": 0.143
+    },
+    "happy": {
+      "median_f0_hz": 216.2,
+      "f0_range_hz": 154.8,
+      "rms_dbfs": -18.9,
+      "voiced_ratio": 0.604,
+      "final_rise_hz": -9.1,
+      "hypothesis": "Wow, that's fantastic. I am so happy to see you today.",
+      "word_errors": 0,
+      "wer": 0.0
+    },
+    "long": {
+      "median_f0_hz": 169.0,
+      "f0_range_hz": 69.2,
+      "rms_dbfs": -19.4,
+      "voiced_ratio": 0.695,
+      "final_rise_hz": -26.6,
+      "hypothesis": "Yesterday I went to the market and bought some vegetables, but the prices were very high.",
+      "word_errors": 0,
+      "wer": 0.0
+    },
+    "neutral": {
+      "median_f0_hz": 183.9,
+      "f0_range_hz": 146.2,
+      "rms_dbfs": -19.2,
+      "voiced_ratio": 0.524,
+      "final_rise_hz": -10.5,
+      "hypothesis": "Hello, this is a short speaking test.",
+      "word_errors": 0,
+      "wer": 0.0
+    },
+    "question": {
+      "median_f0_hz": 218.2,
+      "f0_range_hz": 81.0,
+      "rms_dbfs": -18.0,
+      "voiced_ratio": 0.814,
+      "final_rise_hz": 42.4,
+      "hypothesis": "Are you really coming to DACA tomorrow?",
+      "word_errors": 1,
+      "wer": 0.143
+    },
+    "sad": {
+      "median_f0_hz": 190.5,
+      "f0_range_hz": 143.0,
+      "rms_dbfs": -18.7,
+      "voiced_ratio": 0.753,
+      "final_rise_hz": -36.7,
+      "hypothesis": "No, no, I am really sad that we lost the match.",
+      "word_errors": 1,
+      "wer": 0.091
+    }
+  },
+  "supertonic": {
+    "emphasis": {
+      "median_f0_hz": 98.7,
+      "f0_range_hz": 287.7,
+      "rms_dbfs": -24.4,
+      "voiced_ratio": 0.395,
+      "final_rise_hz": 63.1,
+      "hypothesis": "Please stop that is absolutely not acceptable.",
+      "word_errors": 0,
+      "wer": 0.0
+    },
+    "happy": {
+      "median_f0_hz": 100.5,
+      "f0_range_hz": 51.0,
+      "rms_dbfs": -24.9,
+      "voiced_ratio": 0.433,
+      "final_rise_hz": 53.8,
+      "hypothesis": "Wow, that's fantastic. I am so happy to see you today.",
+      "word_errors": 0,
+      "wer": 0.0
+    },
+    "long": {
+      "median_f0_hz": 89.6,
+      "f0_range_hz": 178.2,
+      "rms_dbfs": -25.1,
+      "voiced_ratio": 0.449,
+      "final_rise_hz": -8.0,
+      "hypothesis": "Yesterday I went to the market and bought some vegetables, but the prices were very high.",
+      "word_errors": 0,
+      "wer": 0.0
+    },
+    "neutral": {
+      "median_f0_hz": 93.2,
+      "f0_range_hz": 294.5,
+      "rms_dbfs": -26.2,
+      "voiced_ratio": 0.273,
+      "final_rise_hz": 67.3,
+      "hypothesis": "Hello, this is a short speaking test.",
+      "word_errors": 0,
+      "wer": 0.0
+    },
+    "question": {
+      "median_f0_hz": 89.4,
+      "f0_range_hz": 51.2,
+      "rms_dbfs": -25.4,
+      "voiced_ratio": 0.438,
+      "final_rise_hz": 26.5,
+      "hypothesis": "Are you really coming to docket tomorrow?",
+      "word_errors": 1,
+      "wer": 0.143
+    },
+    "sad": {
+      "median_f0_hz": 82.4,
+      "f0_range_hz": 84.8,
+      "rms_dbfs": -26.5,
+      "voiced_ratio": 0.447,
+      "final_rise_hz": 23.4,
+      "hypothesis": "Oh no, I am really sad that we lost the match.",
+      "word_errors": 0,
+      "wer": 0.0
+    }
+  }
+}

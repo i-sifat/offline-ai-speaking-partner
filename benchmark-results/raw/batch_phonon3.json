@@ -1,0 +1,89 @@
+phonon vulkan rc= 0 wall= 1.78
+phonon cpu rc= 0 wall= 4.65
+{
+  "tag": "phonon",
+  "family": "gradium_phonon",
+  "model": "spikes/audio-cpp/models/phonon-40m-en-q8_0.gguf",
+  "backends": {
+    "vulkan": {
+      "rc": 0,
+      "wall_s": 1.78,
+      "rows": [
+        {
+          "label": "neutral",
+          "rtf": 0.0652356,
+          "audio_s": 3.04
+        },
+        {
+          "label": "happy",
+          "rtf": 0.0631082,
+          "audio_s": 4.08
+        },
+        {
+          "label": "sad",
+          "rtf": 0.0635345,
+          "audio_s": 3.2
+        },
+        {
+          "label": "emphasis",
+          "rtf": 0.0626871,
+          "audio_s": 3.84
+        },
+        {
+          "label": "question",
+          "rtf": 0.0652425,
+          "audio_s": 2.64
+        },
+        {
+          "label": "long",
+          "rtf": 0.0759313,
+          "audio_s": 4.72
+        }
+      ],
+      "tail": ""
+    },
+    "cpu": {
+      "rc": 0,
+      "wall_s": 4.65,
+      "rows": [
+        {
+          "label": "neutral",
+          "rtf": 0.218918,
+          "audio_s": 3.04
+        },
+        {
+          "label": "happy",
+          "rtf": 0.22425,
+          "audio_s": 4.4
+        },
+        {
+          "label": "sad",
+          "rtf": 0.202823,
+          "audio_s": 3.36
+        },
+        {
+          "label": "emphasis",
+          "rtf": 0.192376,
+          "audio_s": 3.84
+        },
+        {
+          "label": "question",
+          "rtf": 0.191833,
+          "audio_s": 2.56
+        },
+        {
+          "label": "long",
+          "rtf": 0.188838,
+          "audio_s": 4.8
+        }
+      ],
+      "tail": ""
+    }
+  },
+  "demo_1min": {
+    "rc": 0,
+    "wall_s": 4.94,
+    "audio_s": 70.2,
+    "rtf_mean": 0.07
+  }
+}

@@ -1,0 +1,6 @@
+load_backend: loaded RPC backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/llama-vulkan/llama-b13709/libggml-rpc.so
+ggml_vulkan: Found 1 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon RX 580 2048SP (RADV POLARIS10) (radv) | uma: 0 | rebar: 1 | fp16: 0 | bf16: 0 | fp8: 0 | fp4: 0 | warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: codegen: on (shaderc)
+load_backend: loaded Vulkan backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/llama-vulkan/llama-b13709/libggml-vulkan.so
+load_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/llama-vulkan/llama-b13709/libggml-cpu-haswell.so

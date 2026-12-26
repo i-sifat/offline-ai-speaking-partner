@@ -1,0 +1,26 @@
+{'model': 'lv_kokoro', 'wav': 'benchmark-results/tts-audio/lv_kokoro_1min_demo.wav', 'duration_s': 61.7, 'wall_s': 8.7, 'sr': 24000}
+{'model': 'lv_qwen3', 'wav': 'benchmark-results/tts-audio/lv_qwen3_1min_demo.wav', 'duration_s': 87.3, 'wall_s': 53.5, 'sr': 24000}
+{'model': 'lv_omni', 'wav': 'benchmark-results/tts-audio/lv_omni_1min_demo.wav', 'duration_s': 64.1, 'wall_s': 35.5, 'sr': 24000}
+[
+  {
+    "model": "lv_kokoro",
+    "wav": "benchmark-results/tts-audio/lv_kokoro_1min_demo.wav",
+    "duration_s": 61.7,
+    "wall_s": 8.7,
+    "sr": 24000
+  },
+  {
+    "model": "lv_qwen3",
+    "wav": "benchmark-results/tts-audio/lv_qwen3_1min_demo.wav",
+    "duration_s": 87.3,
+    "wall_s": 53.5,
+    "sr": 24000
+  },
+  {
+    "model": "lv_omni",
+    "wav": "benchmark-results/tts-audio/lv_omni_1min_demo.wav",
+    "duration_s": 64.1,
+    "wall_s": 35.5,
+    "sr": 24000
+  }
+]

@@ -1,0 +1,58 @@
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b13709-4d2408eae
+model      : spikes/models/gemma-4-E4B-it-Q4_K_M.gguf
+ftype      : Q4_K - Medium
+modalities : text
+using custom system prompt
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Hey Sifat! Good to practice with you again.
+
+Based on what you told me, we should definitely keep working on those 'th' sounds and making sure your final consonants sound clear. Since you have the IELTS exam in three months, we'll focus on having natural conversations so you feel more comfortable speaking.
+
+How about we talk about something interesting today? Do you have any hobbies you enjoy? 😊
+
+[ Prompt: 151.6 t/s | Generation: 34.7 t/s ]
+
+> I think English speaking is a lot of fun too! It's a great way to connect with people from all over the world.
+
+As for me, I don't really have hobbies like a person does, since I'm an AI! But I really enjoy helping people practice and learn new things, which is what we're doing right now.
+
+What kind of things do you like to do when you're *not* practicing English?
+
+***
+
+*Just a little note for you, Sifat: You wrote, "I tink English speaking is very fun." Remember that the word is "think," with a 'th' sound at the beginning. Also, try to make the 'k' sound in "speaking" a bit clearer at the end. You're doing great!*
+
+[ Prompt: 204.5 t/s | Generation: 35.7 t/s ]
+
+> Your goal is to reach an IELTS speaking band 7! And your exam is in about three months.
+
+We'll make a plan to help you get there. How does that sound?
+
+To help us practice for the IELTS, maybe we could talk about a topic that might come up in the speaking test? For example, what are your thoughts on technology in daily life?
+
+[ Prompt: 270.2 t/s | Generation: 35.5 t/s ]
+
+> 
+
+Exiting...

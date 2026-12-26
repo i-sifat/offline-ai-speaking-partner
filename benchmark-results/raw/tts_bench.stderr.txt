@@ -1,0 +1,3 @@
+/project/sherpa-onnx/csrc/offline-tts-kokoro-model-config.cc:ValidateOfflineTtsKokoroModelConfig:96 WARNING: --kokoro-data-dir is deprecated and ignored in sherpa-onnx >= v2.0.0. Please use --kokoro-lexicon or GenerationConfig.phoneme_codepoints with an external phonemizer (e.g. piper_phonemize) instead.
+/project/sherpa-onnx/csrc/provider.cc:StringToProvider:37 Unsupported string: vulkan. Fallback to cpu
+/project/sherpa-onnx/csrc/offline-tts-kokoro-impl.h:TokenizeFromLexiconStr:789 OOV word skipped: 'that's'

@@ -1,0 +1,96 @@
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b13709-4d2408eae
+model      : spikes/models/Qwen3.5-4B-Q4_K_M.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Hello, Sifat! It's very nice to meet you.
+
+I am an AI assistant, which means I don't have a physical body, but I am always ready to chat, answer questions, or help you practice English anytime you need. I love learning about people from different places like Dhaka!
+
+How was your day so far? Did you do anything interesting, or were you busy with your studies or work?
+
+[ Prompt: 35.7 t/s | Generation: 28.1 t/s ]
+
+> Hello Sifat! That sounds like a very busy and typical day in Dhaka. Markets are often exciting places to visit.
+
+Here are a few gentle corrections to help improve your sentences naturally:
+
+1.  **"Today I went to market..."**
+    *   **Correction:** "Today I went to **the** market..." or "Today I went **to the market**..."
+    *   *Note:* Usually, when talking about a specific place like a market, we use the article "the." Also, it's common to say "went **to** the market."
+
+2.  **"...for buy vegetables."**
+    *   **Correction:** "...**to buy** vegetables."
+    *   *Note:* After the preposition "to" (meaning purpose), we use the base form of the verb without "for." We say "go to buy" or "come to buy."
+
+3.  **"The vegetable was fresh..."**
+    *   **Correction:** "**The vegetables were** fresh..."
+    *   *Note:*
+
+[ Prompt: 158.2 t/s | Generation: 35.0 t/s ]
+
+> That is a great question! The difference comes down to **singular vs. plural** (one item vs. many items).
+
+Here is the simple explanation:
+
+*   **"The price is high"** (Singular):
+    *   Use this when you are talking about **one specific item**.
+    *   *Example:* "The price of **this** apple is high." (One apple).
+
+*   **"The prices are high"** (Plural):
+    *   Use this when you are talking about **many different items** in general.
+    *   *Example:* "The **prices** of vegetables in Dhaka are high." (Many vegetables).
+
+**In your sentence:**
+You wrote: *"The vegetable was fresh but **price is very high**."*
+
+Since you are talking about vegetables **in general** (not just one specific vegetable), it is more natural to say:
+> "The vegetables were fresh, but **the prices are very high**."
+
+**Quick Tip:**
+*   If you see **S** at
+
+[ Prompt: 210.3 t/s | Generation: 34.9 t/s ]
+
+> Hello Sifat! Practicing pronunciation is a fantastic way to improve your English. Since you are a Bengali speaker, we can use a very helpful comparison technique.
+
+Here is how to say them, along with specific tips for your ear and tongue:
+
+### 1. The word: **Think**
+*   **Pronunciation:** /θɪŋk/
+*   **Sound Breakdown:**
+    *   **Th**: This is the tricky part for Bengali speakers. It is the "voiceless dental fricative."
+        *   *Tip:* Put your tongue **lightly between your teeth** and blow air. Your teeth should make a "hissing" sound, but your voice should be silent.
+        *   *Comparison:* It is the opposite of the "Dh" sound in Bengali (like in *Dhaka*). In "Think," your teeth are not touching; they are just close enough to catch the air.
+    *   **Ing**: Sounds like "ink" (without the K sound) followed
+
+[ Prompt: 207.6 t/s | Generation: 34.5 t/s ]
+
+> Barnaby was a small tabby cat who loved to chase dust motes dancing in the sunlight. As the sun began to dip below the horizon, he stretched his paws wide on the windowsill, feeling the warmth fade away. Finally, he closed his eyes contentedly as the golden **sunset** painted the room in soft purple and orange hues.
+
+[ Prompt: 212.1 t/s | Generation: 35.8 t/s ]
+
+> 
+
+Exiting...

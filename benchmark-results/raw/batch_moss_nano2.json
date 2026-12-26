@@ -1,0 +1,89 @@
+moss_nano vulkan rc= 0 wall= 3.79
+moss_nano cpu rc= 0 wall= 6.59
+{
+  "tag": "moss_nano",
+  "family": "moss_tts_nano",
+  "model": "spikes/audio-cpp/models/moss-tts-nano-100m-q8_0.gguf",
+  "backends": {
+    "vulkan": {
+      "rc": 0,
+      "wall_s": 3.79,
+      "rows": [
+        {
+          "label": "neutral",
+          "rtf": 0.157259,
+          "audio_s": 2.88
+        },
+        {
+          "label": "happy",
+          "rtf": 0.151996,
+          "audio_s": 4.16
+        },
+        {
+          "label": "sad",
+          "rtf": 0.147242,
+          "audio_s": 4.8
+        },
+        {
+          "label": "emphasis",
+          "rtf": 0.156447,
+          "audio_s": 1.28
+        },
+        {
+          "label": "question",
+          "rtf": 0.148378,
+          "audio_s": 2.72
+        },
+        {
+          "label": "long",
+          "rtf": 0.150642,
+          "audio_s": 4.32
+        }
+      ],
+      "tail": ""
+    },
+    "cpu": {
+      "rc": 0,
+      "wall_s": 6.59,
+      "rows": [
+        {
+          "label": "neutral",
+          "rtf": 0.271327,
+          "audio_s": 3.04
+        },
+        {
+          "label": "happy",
+          "rtf": 0.265364,
+          "audio_s": 4.88
+        },
+        {
+          "label": "sad",
+          "rtf": 0.234465,
+          "audio_s": 3.44
+        },
+        {
+          "label": "emphasis",
+          "rtf": 0.24758,
+          "audio_s": 5.2
+        },
+        {
+          "label": "question",
+          "rtf": 0.232879,
+          "audio_s": 3.36
+        },
+        {
+          "label": "long",
+          "rtf": 0.260459,
+          "audio_s": 5.36
+        }
+      ],
+      "tail": ""
+    }
+  },
+  "demo_1min": {
+    "rc": 0,
+    "wall_s": 11.26,
+    "audio_s": 73.0,
+    "rtf_mean": 0.154
+  }
+}

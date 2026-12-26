@@ -1,0 +1,4 @@
+/project/sherpa-onnx/csrc/offline-stream.cc:AcceptWaveformImpl:170 Creating a resampler:
+   in_sample_rate: 8000
+   output_sample_rate: 16000
+

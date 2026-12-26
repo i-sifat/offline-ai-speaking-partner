@@ -1,0 +1,89 @@
+supertonic vulkan rc= 0 wall= 2.21
+supertonic cpu rc= 0 wall= 5.24
+{
+  "tag": "supertonic",
+  "family": "supertonic",
+  "model": "spikes/audio-cpp/models/supertonic-3-q8_0.gguf",
+  "backends": {
+    "vulkan": {
+      "rc": 0,
+      "wall_s": 2.21,
+      "rows": [
+        {
+          "label": "neutral",
+          "rtf": 0.0683854,
+          "audio_s": 3.0618600000000002
+        },
+        {
+          "label": "happy",
+          "rtf": 0.0582894,
+          "audio_s": 4.51558
+        },
+        {
+          "label": "sad",
+          "rtf": 0.0598378,
+          "audio_s": 3.33651
+        },
+        {
+          "label": "emphasis",
+          "rtf": 0.0513317,
+          "audio_s": 4.29678
+        },
+        {
+          "label": "question",
+          "rtf": 0.0709276,
+          "audio_s": 2.7019699999999998
+        },
+        {
+          "label": "long",
+          "rtf": 0.0500936,
+          "audio_s": 5.69288
+        }
+      ],
+      "tail": ""
+    },
+    "cpu": {
+      "rc": 0,
+      "wall_s": 5.24,
+      "rows": [
+        {
+          "label": "neutral",
+          "rtf": 0.221879,
+          "audio_s": 3.0618600000000002
+        },
+        {
+          "label": "happy",
+          "rtf": 0.225455,
+          "audio_s": 4.51558
+        },
+        {
+          "label": "sad",
+          "rtf": 0.204343,
+          "audio_s": 3.33651
+        },
+        {
+          "label": "emphasis",
+          "rtf": 0.187239,
+          "audio_s": 4.29678
+        },
+        {
+          "label": "question",
+          "rtf": 0.200408,
+          "audio_s": 2.7019699999999998
+        },
+        {
+          "label": "long",
+          "rtf": 0.188464,
+          "audio_s": 5.69286
+        }
+      ],
+      "tail": ""
+    }
+  },
+  "demo_1min": {
+    "rc": 0,
+    "wall_s": 5.08,
+    "audio_s": 72.0,
+    "rtf_mean": 0.07
+  }
+}

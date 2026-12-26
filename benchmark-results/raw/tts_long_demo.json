@@ -1,0 +1,29 @@
+[
+  {
+    "model": "kokoro",
+    "wav": "../../benchmark-results/tts-audio/kokoro_long_demo.wav",
+    "sample_rate": 24000,
+    "duration_s": 143.4,
+    "words": 387,
+    "wall_synth_s": 161.8,
+    "rtf": 1.128
+  },
+  {
+    "model": "pocket",
+    "wav": "../../benchmark-results/tts-audio/pocket_long_demo.wav",
+    "sample_rate": 24000,
+    "duration_s": 129.3,
+    "words": 387,
+    "wall_synth_s": 63.0,
+    "rtf": 0.488
+  },
+  {
+    "model": "supertonic",
+    "wav": "../../benchmark-results/tts-audio/supertonic_long_demo.wav",
+    "sample_rate": 44100,
+    "duration_s": 163.6,
+    "words": 387,
+    "wall_synth_s": 35.2,
+    "rtf": 0.215
+  }
+]

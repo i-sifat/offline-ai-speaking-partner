@@ -1,0 +1,143 @@
+name: Release builds
+
+# Builds the distributable packages (no model bytes inside; models
+# download on first run) for Linux and Windows, and attaches them to
+# a GitHub Release when a v* tag is pushed.
+#
+#   git tag v1.0.0 && git push origin v1.0.0
+#
+# Linux: native build (Vulkan via apt SDK), audio.cpp runtime taken
+# from the upstream v0.9.9 portable release.
+# Windows: MSVC build on windows-latest with the LunarG Vulkan SDK;
+# audio.cpp runtime from the same upstream Windows package.
+# The vendored gpu-allocator patch (workspace [patch.crates-io])
+# fixes the wgpu-hal windows/dx12 version clash on both.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  AUDIOCPP_VER: v0.9.9
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake pkg-config libclang-dev \
+            libvulkan-dev glslc libspirv-headers-dev \
+            libasound2-dev libwayland-dev libxkbcommon-dev \
+            libfontconfig1-dev patchelf
+      - name: Core tests
+        run: cargo test --workspace
+      - name: Build (release, Vulkan)
+        run: cargo build --release -p speaking-partner-desktop --features audiocpp,gpu,mic,gui
+        env:
+          RUSTFLAGS: "-C link-arg=-Wl,-rpath,$ORIGIN/lib"
+      - name: Fetch audio.cpp Linux runtime
+        run: |
+          mkdir -p audiocpp-pkg && cd audiocpp-pkg
+          curl -sL -o pkg.tar.gz "https://github.com/0xShug0/audio.cpp/releases/download/${AUDIOCPP_VER}/audio-${AUDIOCPP_VER}-lib-ubuntu-x64-vulkan-portable.tar.gz"
+          tar -xzf pkg.tar.gz
+          find . -name 'libaudiocpp.so*' | head
+      - name: Assemble package
+        run: |
+          VER=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          PKG="speaking-partner-${VER}-linux-x86_64"
+          OUT="dist/$PKG"
+          mkdir -p "$OUT/lib" "$OUT/models" "$OUT/LICENSES"
+          cp target/release/speaking-partner-desktop "$OUT/"
+          find audiocpp-pkg -name 'libaudiocpp.so*' -exec cp -P {} "$OUT/lib/" \;
+          find audiocpp-pkg -name 'libggml*.so*' -exec cp -P {} "$OUT/lib/" \;
+          find audiocpp-pkg -name 'LICENSE*' -exec cp {} "$OUT/LICENSES/audio.cpp-APACHE-2.0.txt" \; || true
+          for f in target/release/libsherpa* target/release/libonnxruntime*; do
+            [ -e "$f" ] && cp -P "$f" "$OUT/lib/" || true
+          done
+          cp /usr/share/common-licenses/Apache-2.0 "$OUT/LICENSES/workspace-APACHE-2.0.txt" || true
+          patchelf --set-rpath '$ORIGIN' "$OUT/lib/libaudiocpp.so" || true
+          printf 'Empty by design: run ../speaking-partner-desktop models download (verified by SHA-256).\n' > "$OUT/models/README-models.txt"
+          cp scripts/PACKAGE_README_LINUX.md "$OUT/README.md" || true
+          { echo "package: $PKG"; echo "built: $(date -u +%FT%TZ)";
+            echo "features: audiocpp,gpu(vulkan),mic,gui";
+            echo "--- dynamic deps (system libraries NOT bundled) ---";
+            ldd "$OUT/speaking-partner-desktop" || true;
+            echo "--- bundled libs ---"; ls -l "$OUT/lib"; } > "$OUT/BUILD_INFO.txt"
+          echo "PKG=$PKG" >> "$GITHUB_ENV"
+      - name: Tarball
+        run: |
+          tar -czf "dist/$PKG.tar.gz" -C dist "$PKG"
+          (cd dist && sha256sum "$PKG.tar.gz" > "$PKG.tar.gz.sha256")
+          if tar -tzf "dist/$PKG.tar.gz" | grep -E '\.gguf$|\.onnx$|\.safetensors$'; then
+            echo "ERROR: model weights in package" >&2; exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PKG }}
+          path: dist/${{ env.PKG }}.tar.gz*
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/${{ env.PKG }}.tar.gz*
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install LLVM + Vulkan SDK
+        run: |
+          choco install llvm vulkan-sdk -y --no-progress
+          $vksdk = Get-ChildItem "C:\VulkanSDK" -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          echo "VULKAN_SDK=$($vksdk.FullName)" | Out-File $env:GITHUB_ENV -Append
+          echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File $env:GITHUB_ENV -Append
+        shell: pwsh
+      - name: Build (release, MSVC + Vulkan)
+        run: cargo build --release -p speaking-partner-desktop --features audiocpp,gpu,mic,gui
+      - name: Fetch audio.cpp Windows runtime
+        run: |
+          New-Item -ItemType Directory -Force audiocpp-pkg | Out-Null
+          curl.exe -sL -o audiocpp-pkg\lib.zip "https://github.com/0xShug0/audio.cpp/releases/download/${env:AUDIOCPP_VER}/audio-${env:AUDIOCPP_VER}-lib-windows-x64-vulkan-portable.zip"
+          Expand-Archive audiocpp-pkg\lib.zip -DestinationPath audiocpp-pkg\pkg -Force
+        shell: pwsh
+      - name: Assemble package
+        run: |
+          $VER = (Select-String -Path Cargo.toml -Pattern '^version' | Select-Object -First 1).Line -replace '.*"([^"]+)".*','$1'
+          $PKG = "speaking-partner-$VER-windows-x64"
+          $OUT = "dist/$PKG"
+          New-Item -ItemType Directory -Force "$OUT/models" | Out-Null
+          New-Item -ItemType Directory -Force "$OUT/LICENSES" | Out-Null
+          Copy-Item target\release\speaking-partner-desktop.exe "$OUT/"
+          Copy-Item audiocpp-pkg\pkg\libs\*.dll "$OUT/"
+          Copy-Item audiocpp-pkg\pkg\LICENSE "$OUT/LICENSES/audio.cpp-APACHE-2.0.txt"
+          Get-ChildItem target\release\*.dll | Copy-Item -Destination "$OUT/" -ErrorAction SilentlyContinue
+          Copy-Item "C:\Program Files\Git\usr\share\doc\git\html\COPYING.txt" "$OUT/LICENSES/workspace-APACHE-2.0.txt" -ErrorAction SilentlyContinue
+          Set-Content "$OUT/models/README-models.txt" "Empty by design: run ..\speaking-partner-desktop.exe models download (verified by SHA-256)."
+          if (Test-Path scripts/PACKAGE_README_WINDOWS.md) { Copy-Item scripts/PACKAGE_README_WINDOWS.md "$OUT/README.md" }
+          "PKG=$PKG" | Out-File $env:GITHUB_ENV -Append
+          "$OUT" | Out-File $env:GITHUB_ENV -Append
+        shell: pwsh
+      - name: Zip package
+        run: |
+          Compress-Archive -Path "$env:PKG" -DestinationPath "dist/$env:PKG.zip"
+          Get-FileHash "dist/$env:PKG.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $env:PKG.zip" } | Out-File -Encoding ascii "dist/$env:PKG.zip.sha256"
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PKG }}
+          path: dist/${{ env.PKG }}.zip*
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/${{ env.PKG }}.zip*

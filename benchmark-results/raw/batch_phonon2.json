@@ -1,0 +1,89 @@
+phonon vulkan rc= 1 wall= 0.19
+phonon cpu rc= 1 wall= 0.1
+{
+  "tag": "phonon",
+  "family": "gradium_phonon",
+  "model": "spikes/audio-cpp/models/phonon-40m-en-q8_0.gguf",
+  "backends": {
+    "vulkan": {
+      "rc": 1,
+      "wall_s": 0.19,
+      "rows": [
+        {
+          "label": "neutral",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "happy",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "sad",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "emphasis",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "question",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "long",
+          "rtf": null,
+          "audio_s": null
+        }
+      ],
+      "tail": "p16: 0 | bf16: 0 | warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none\nload_backend: loaded Vulkan backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-vulkan.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: This PocketTTS checkpoint has no Mimi encoder, so it cannot clone a voice from audio\n"
+    },
+    "cpu": {
+      "rc": 1,
+      "wall_s": 0.1,
+      "rows": [
+        {
+          "label": "neutral",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "happy",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "sad",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "emphasis",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "question",
+          "rtf": null,
+          "audio_s": null
+        },
+        {
+          "label": "long",
+          "rtf": null,
+          "audio_s": null
+        }
+      ],
+      "tail": "p16: 0 | bf16: 0 | warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none\nload_backend: loaded Vulkan backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-vulkan.so\nload_backend: loaded CPU backend from /home/sifat/Documents/Default Project/offline-ai-speaking-partner/spikes/audio-cpp/prebuilt/libggml-cpu-haswell.so\naudiocpp_cli failed: This PocketTTS checkpoint has no Mimi encoder, so it cannot clone a voice from audio\n"
+    }
+  },
+  "demo_1min": {
+    "rc": 1,
+    "wall_s": 0.18,
+    "audio_s": 0,
+    "rtf_mean": null
+  }
+}

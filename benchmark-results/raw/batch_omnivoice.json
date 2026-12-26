@@ -1,0 +1,89 @@
+omnivoice vulkan rc= 0 wall= 25.83
+omnivoice cpu rc= 0 wall= 127.07
+{
+  "tag": "omnivoice",
+  "family": "omnivoice",
+  "model": "spikes/audio-cpp/models/omnivoice-q8_0.gguf",
+  "backends": {
+    "vulkan": {
+      "rc": 0,
+      "wall_s": 25.83,
+      "rows": [
+        {
+          "label": "neutral",
+          "rtf": 1.04407,
+          "audio_s": 2.4
+        },
+        {
+          "label": "happy",
+          "rtf": 1.05567,
+          "audio_s": 3.32
+        },
+        {
+          "label": "sad",
+          "rtf": 1.1835,
+          "audio_s": 2.8
+        },
+        {
+          "label": "emphasis",
+          "rtf": 1.08923,
+          "audio_s": 3.12
+        },
+        {
+          "label": "question",
+          "rtf": 1.43013,
+          "audio_s": 2.25
+        },
+        {
+          "label": "long",
+          "rtf": 1.13614,
+          "audio_s": 4.8
+        }
+      ],
+      "tail": ""
+    },
+    "cpu": {
+      "rc": 0,
+      "wall_s": 127.07,
+      "rows": [
+        {
+          "label": "neutral",
+          "rtf": 6.26745,
+          "audio_s": 2.4
+        },
+        {
+          "label": "happy",
+          "rtf": 6.43975,
+          "audio_s": 3.32
+        },
+        {
+          "label": "sad",
+          "rtf": 6.45284,
+          "audio_s": 2.8
+        },
+        {
+          "label": "emphasis",
+          "rtf": 6.48024,
+          "audio_s": 3.04
+        },
+        {
+          "label": "question",
+          "rtf": 8.40381,
+          "audio_s": 2.0
+        },
+        {
+          "label": "long",
+          "rtf": 7.4021,
+          "audio_s": 4.74
+        }
+      ],
+      "tail": ""
+    }
+  },
+  "demo_1min": {
+    "rc": 0,
+    "wall_s": 73.94,
+    "audio_s": 63.6,
+    "rtf_mean": 1.162
+  }
+}

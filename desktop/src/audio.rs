@@ -1,0 +1,493 @@
+//! Audio front-end: resampling, energy VAD, mic capture, playback.
+//!
+//! The pure helpers (resampler, VAD segmentation) are unit-tested
+//! without hardware. The cpal-backed capture/playback code is behind
+//! the `mic` feature and is exercised manually on a machine with a
+//! microphone (the dev host has ALSA devices but no human speaker
+//! during automated runs, so loop verification uses file sources).
+
+#[cfg(feature = "mic")]
+use std::collections::VecDeque;
+#[cfg(feature = "mic")]
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(feature = "mic")]
+use std::sync::{mpsc, Arc, Mutex};
+#[cfg(feature = "mic")]
+use std::time::Duration;
+
+/// Stateful linear resampler for streaming chunks.
+#[derive(Debug, Clone)]
+pub struct LinearResampler {
+    ratio: f64,
+    frac: f64,
+    prev: Option<f32>,
+}
+
+impl LinearResampler {
+    pub fn new(from_rate: u32, to_rate: u32) -> Self {
+        Self {
+            ratio: from_rate as f64 / to_rate.max(1) as f64,
+            frac: 0.0,
+            prev: None,
+        }
+    }
+
+    pub fn push(&mut self, input: &[f32], out: &mut Vec<f32>) {
+        if (self.ratio - 1.0).abs() < 1e-9 {
+            out.extend_from_slice(input);
+            return;
+        }
+        let mut samples: Vec<f32> = Vec::with_capacity(input.len() + 1);
+        if let Some(p) = self.prev {
+            samples.push(p);
+        }
+        samples.extend_from_slice(input);
+        // `frac` is the fractional read position within `samples`
+        // relative to the previous chunk boundary; the first sample
+        // of `samples` is the previous chunk's last sample when
+        // `prev` was set, aligned by carrying the phase in `frac`.
+        let start = self.frac;
+        let mut pos = start;
+        while (pos as usize) < samples.len() {
+            let i = pos as usize;
+            let f = (pos - i as f64) as f32;
+            let a = samples[i];
+            let b = samples.get(i + 1).copied().unwrap_or(a);
+            out.push(a * (1.0 - f) + b * f);
+            pos += self.ratio;
+        }
+        // Carry the fractional overshoot into the next chunk: the next
+        // chunk's first sample is this chunk's last, so the residual
+        // phase is (pos - samples.len()) measured from that sample.
+        self.frac = pos - (samples.len() as f64 - 1.0).max(0.0);
+        if self.frac < 0.0 {
+            self.frac = 0.0;
+        }
+        self.prev = input.last().copied();
+    }
+}
+
+/// RMS of a frame.
+pub fn rms(frame: &[f32]) -> f32 {
+    if frame.is_empty() {
+        return 0.0;
+    }
+    (frame.iter().map(|s| s * s).sum::<f32>() / frame.len() as f32).sqrt()
+}
+
+/// Energy-based VAD segmentation for offline/file audio (16 kHz mono
+/// expected, any rate works proportionally).
+///
+/// Frames of 20 ms; speech when RMS > `threshold`. Segments include
+/// 100 ms pre-roll, end after 700 ms of silence, gaps < 300 ms are
+/// merged, and segments with < 250 ms of speech are dropped.
+pub fn vad_segments(samples: &[f32], sample_rate: u32) -> Vec<Vec<f32>> {
+    const THRESHOLD: f32 = 0.01;
+    let frame = ((sample_rate as usize * 20) / 1000).max(1);
+    let preroll = ((sample_rate as usize * 100) / 1000).max(1);
+    let silence_frames_needed = ((sample_rate as usize * 700) / 1000 / frame).max(1);
+    let min_speech_frames = ((sample_rate as usize * 250) / 1000 / frame).max(1);
+
+    let n_frames = (samples.len() + frame - 1) / frame;
+    let mut speech_frames: Vec<bool> = Vec::with_capacity(n_frames);
+    for i in 0..n_frames {
+        let start = i * frame;
+        let end = (start + frame).min(samples.len());
+        speech_frames.push(rms(&samples[start..end]) > THRESHOLD);
+    }
+
+    let mut segments = Vec::new();
+    let mut i = 0usize;
+    while i < n_frames {
+        if !speech_frames[i] {
+            i += 1;
+            continue;
+        }
+        let seg_start_frame = i;
+        let mut last_speech = i;
+        let mut silence_run = 0usize;
+        let mut j = i;
+        while j < n_frames {
+            if speech_frames[j] {
+                last_speech = j;
+                silence_run = 0;
+            } else {
+                silence_run += 1;
+                if silence_run >= silence_frames_needed {
+                    break;
+                }
+            }
+            j += 1;
+        }
+        let speech_count = (seg_start_frame..=last_speech)
+            .filter(|&k| speech_frames[k])
+            .count();
+        if speech_count >= min_speech_frames {
+            let start = (seg_start_frame * frame).saturating_sub(preroll);
+            let end = ((last_speech + 1) * frame).min(samples.len());
+            segments.push(samples[start..end].to_vec());
+        }
+        i = j;
+    }
+    segments
+}
+
+// ---------------------------------------------------------------------
+// cpal-backed capture + playback (feature `mic`)
+// ---------------------------------------------------------------------
+
+#[cfg(feature = "mic")]
+pub struct MicCapture {
+    rx: mpsc::Receiver<Vec<f32>>,
+    _stream: cpal::Stream,
+    buffer: Vec<f32>,
+}
+
+#[cfg(feature = "mic")]
+impl MicCapture {
+    /// Start capturing into 16 kHz mono chunks. While `playing` is
+    /// true, sustained mic energy above the barge-in threshold sets
+    /// `interrupt` (see module docs: playback echo is the caller's
+    /// responsibility via headset/echo-aware placement).
+    pub fn start(
+        playing: Arc<AtomicBool>,
+        interrupt: Arc<AtomicBool>,
+        level: Option<Arc<std::sync::atomic::AtomicU32>>,
+    ) -> Result<Self, String> {
+        use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+        let host = cpal::default_host();
+        let device = host
+            .default_input_device()
+            .ok_or_else(|| "no input device".to_string())?;
+        let supported = device
+            .default_input_config()
+            .map_err(|e| format!("input config: {e}"))?;
+        let format = supported.sample_format();
+        let config = supported.config();
+        let channels = config.channels as usize;
+        let in_rate = config.sample_rate.0;
+        let (tx, rx) = mpsc::sync_channel::<Vec<f32>>(64);
+
+        struct CbState {
+            tx: mpsc::SyncSender<Vec<f32>>,
+            playing: Arc<AtomicBool>,
+            interrupt: Arc<AtomicBool>,
+            level: Option<Arc<std::sync::atomic::AtomicU32>>,
+            resampler: LinearResampler,
+            loud_ms: u32,
+            channels: usize,
+            in_rate: u32,
+        }
+        impl CbState {
+            fn handle(&mut self, data: &[f32]) {
+                let mut mono = Vec::with_capacity(data.len() / self.channels.max(1));
+                for frame in data.chunks_exact(self.channels.max(1)) {
+                    mono.push(frame.iter().sum::<f32>() / self.channels.max(1) as f32);
+                }
+                if let Some(level) = &self.level {
+                    let milli = (rms(&mono) * 1000.0) as u32;
+                    let prev = level.load(Ordering::SeqCst);
+                    level.store(milli.max(prev * 9 / 10), Ordering::SeqCst);
+                }
+                if self.playing.load(Ordering::SeqCst) {
+                    let chunk_rms = rms(&mono);
+                    let chunk_ms = (mono.len() as u64 * 1000 / self.in_rate.max(1) as u64) as u32;
+                    if chunk_rms > 0.06 {
+                        self.loud_ms += chunk_ms;
+                        if self.loud_ms > 150 {
+                            self.interrupt.store(true, Ordering::SeqCst);
+                        }
+                    } else {
+                        self.loud_ms = self.loud_ms.saturating_sub(chunk_ms);
+                    }
+                }
+                let mut out16 = Vec::new();
+                self.resampler.push(&mono, &mut out16);
+                if !out16.is_empty() {
+                    let _ = self.tx.try_send(out16);
+                }
+            }
+        }
+        let make_state = |tx: mpsc::SyncSender<Vec<f32>>| CbState {
+            tx,
+            playing: playing.clone(),
+            interrupt: interrupt.clone(),
+            level: level.clone(),
+            resampler: LinearResampler::new(in_rate, 16_000),
+            loud_ms: 0,
+            channels,
+            in_rate,
+        };
+
+        let stream = match format {
+            cpal::SampleFormat::F32 => {
+                let mut state = make_state(tx.clone());
+                device.build_input_stream(
+                    &config,
+                    move |data: &[f32], _info: &cpal::InputCallbackInfo| state.handle(data),
+                    |e| eprintln!("mic stream error: {e}"),
+                    None,
+                )
+            }
+            cpal::SampleFormat::I16 => {
+                let mut state = make_state(tx.clone());
+                device.build_input_stream(
+                    &config,
+                    move |data: &[i16], _info: &cpal::InputCallbackInfo| {
+                        let f: Vec<f32> = data.iter().map(|s| *s as f32 / 32768.0).collect();
+                        state.handle(&f);
+                    },
+                    |e| eprintln!("mic stream error: {e}"),
+                    None,
+                )
+            }
+            cpal::SampleFormat::U16 => {
+                let mut state = make_state(tx.clone());
+                device.build_input_stream(
+                    &config,
+                    move |data: &[u16], _info: &cpal::InputCallbackInfo| {
+                        let f: Vec<f32> =
+                            data.iter().map(|s| (*s as f32 - 32768.0) / 32768.0).collect();
+                        state.handle(&f);
+                    },
+                    |e| eprintln!("mic stream error: {e}"),
+                    None,
+                )
+            }
+            other => return Err(format!("unsupported input sample format: {other:?}")),
+        }
+        .map_err(|e| format!("build input stream: {e}"))?;
+        stream.play().map_err(|e| format!("start input stream: {e}"))?;
+        Ok(Self {
+            rx,
+            _stream: stream,
+            buffer: Vec::new(),
+        })
+    }
+
+    /// Block until a speech segment ends (700 ms silence after speech)
+    /// or `max_secs` elapses. Returns 16 kHz mono samples (may be
+    /// empty on timeout with no speech).
+    pub fn next_turn(&mut self, max_secs: u32) -> Vec<f32> {
+        let frame = 320usize; // 20 ms @ 16 kHz
+        let mut segment: Vec<f32> = Vec::new();
+        let mut speech_seen = false;
+        let mut silence_ms: u32 = 0;
+        let mut total_ms: u32 = 0;
+        loop {
+            match self.rx.recv_timeout(Duration::from_millis(200)) {
+                Ok(chunk) => {
+                    self.buffer.extend_from_slice(&chunk);
+                    while self.buffer.len() >= frame {
+                        let part: Vec<f32> = self.buffer.drain(..frame).collect();
+                        let chunk_ms = 20u32;
+                        total_ms += chunk_ms;
+                        if rms(&part) > 0.01 {
+                            speech_seen = true;
+                            silence_ms = 0;
+                        } else if speech_seen {
+                            silence_ms += chunk_ms;
+                        }
+                        if speech_seen {
+                            segment.extend_from_slice(&part);
+                            if silence_ms >= 700 {
+                                return segment;
+                            }
+                        }
+                        if total_ms >= max_secs * 1000 {
+                            return segment;
+                        }
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if total_ms >= max_secs * 1000 {
+                        return segment;
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => return segment,
+            }
+        }
+    }
+}
+
+/// Play samples on the default output device, polling `interrupt`.
+/// Returns true if playback completed, false if interrupted.
+/// Sets `playing` for the duration (used by the mic barge-in monitor).
+#[cfg(feature = "mic")]
+pub fn play_pcm(
+    samples: &[f32],
+    sample_rate: u32,
+    interrupt: &Arc<AtomicBool>,
+    playing: &Arc<AtomicBool>,
+) -> bool {
+    use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+    let host = cpal::default_host();
+    let Some(device) = host.default_output_device() else {
+        return false;
+    };
+    let Ok(supported) = device.default_output_config() else {
+        return false;
+    };
+    let out_format = supported.sample_format();
+    let cfg = supported.config();
+    let out_rate = cfg.sample_rate.0;
+    let channels = cfg.channels as usize;
+    let mut resampler = LinearResampler::new(sample_rate, out_rate);
+    let mut mono = Vec::new();
+    resampler.push(samples, &mut mono);
+    // Expand mono to the device channel count (duplicate per frame)
+    // so interleaved slots stay in frame alignment.
+    let interleaved: Vec<f32> = mono
+        .iter()
+        .flat_map(|s| std::iter::repeat(*s).take(channels.max(1)))
+        .collect();
+    let queue: Arc<Mutex<VecDeque<f32>>> = Arc::new(Mutex::new(interleaved.into_iter().collect()));
+    let done = Arc::new(AtomicBool::new(false));
+
+    let make_stream = |queue: Arc<Mutex<VecDeque<f32>>>, done: Arc<AtomicBool>| {
+        let q = queue.clone();
+        let d = done.clone();
+        let mut started = false;
+        device.build_output_stream(
+            &cfg,
+            move |out: &mut [f32], _info: &cpal::OutputCallbackInfo| {
+                let mut guard = q.lock().unwrap_or_else(|e| e.into_inner());
+                for slot in out.iter_mut() {
+                    *slot = guard.pop_front().unwrap_or(0.0);
+                }
+                if guard.is_empty() {
+                    if started {
+                        d.store(true, Ordering::SeqCst);
+                    }
+                } else {
+                    started = true;
+                }
+            },
+            |e| eprintln!("speaker stream error: {e}"),
+            None,
+        )
+    };
+
+    let stream = match out_format {
+        cpal::SampleFormat::F32 => make_stream(queue.clone(), done.clone()).ok(),
+        cpal::SampleFormat::I16 => {
+            // Convert queue values via a wrapper stream over i16 data.
+            let q = queue.clone();
+            let d = done.clone();
+            let mut started = false;
+            device
+                .build_output_stream(
+                    &cfg,
+                    move |out: &mut [i16], _info: &cpal::OutputCallbackInfo| {
+                        let mut guard = q.lock().unwrap_or_else(|e| e.into_inner());
+                        for slot in out.iter_mut() {
+                            let v = guard.pop_front().unwrap_or(0.0).clamp(-1.0, 1.0);
+                            *slot = (v * 32767.0) as i16;
+                        }
+                        if guard.is_empty() {
+                            if started {
+                                d.store(true, Ordering::SeqCst);
+                            }
+                        } else {
+                            started = true;
+                        }
+                    },
+                    |e| eprintln!("speaker stream error: {e}"),
+                    None,
+                )
+                .ok()
+        }
+        cpal::SampleFormat::U16 => {
+            let q = queue.clone();
+            let d = done.clone();
+            let mut started = false;
+            device
+                .build_output_stream(
+                    &cfg,
+                    move |out: &mut [u16], _info: &cpal::OutputCallbackInfo| {
+                        let mut guard = q.lock().unwrap_or_else(|e| e.into_inner());
+                        for slot in out.iter_mut() {
+                            let v = guard.pop_front().unwrap_or(0.0).clamp(-1.0, 1.0);
+                            *slot = ((v * 0.5 + 0.5) * 65535.0) as u16;
+                        }
+                        if guard.is_empty() {
+                            if started {
+                                d.store(true, Ordering::SeqCst);
+                            }
+                        } else {
+                            started = true;
+                        }
+                    },
+                    |e| eprintln!("speaker stream error: {e}"),
+                    None,
+                )
+                .ok()
+        }
+        _ => None,
+    };
+    let Some(stream) = stream else {
+        return false;
+    };
+    let _ = channels;
+    if stream.play().is_err() {
+        return false;
+    }
+    playing.store(true, Ordering::SeqCst);
+    let completed = loop {
+        if interrupt.load(Ordering::SeqCst) {
+            break false;
+        }
+        if done.load(Ordering::SeqCst) {
+            break true;
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    };
+    playing.store(false, Ordering::SeqCst);
+    drop(stream);
+    completed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resampler_identity_and_downsample() {
+        let mut r = LinearResampler::new(16_000, 16_000);
+        let mut out = Vec::new();
+        r.push(&[0.1, -0.2, 0.3], &mut out);
+        assert_eq!(out, vec![0.1, -0.2, 0.3]);
+
+        let mut r = LinearResampler::new(32_000, 16_000);
+        let mut out = Vec::new();
+        r.push(&[0.0, 1.0, 0.0, -1.0], &mut out);
+        assert_eq!(out.len(), 2);
+        assert!((out[0] - 0.0).abs() < 1e-6);
+        assert!((out[1] - 0.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn vad_segments_split_on_silence() {
+        let sr = 16_000u32;
+        let tone = |n: usize| vec![0.2f32; n];
+        let silence = |n: usize| vec![0.0f32; n];
+        let mut audio = silence(sr as usize / 2);
+        audio.extend(tone(sr as usize)); // 1 s speech
+        audio.extend(silence(sr as usize)); // 1 s gap
+        audio.extend(tone(sr as usize / 2)); // 0.5 s speech
+        audio.extend(silence(sr as usize / 2));
+        let segments = vad_segments(&audio, sr);
+        assert_eq!(segments.len(), 2);
+        assert!(segments[0].len() > 15_000);
+        assert!(segments[1].len() > 7_000);
+    }
+
+    #[test]
+    fn vad_drops_short_blips() {
+        let sr = 16_000u32;
+        let mut audio = vec![0.0f32; sr as usize];
+        audio.extend(vec![0.2f32; 800]); // 50 ms blip
+        audio.extend(vec![0.0f32; sr as usize]);
+        assert!(vad_segments(&audio, sr).is_empty());
+    }
+}

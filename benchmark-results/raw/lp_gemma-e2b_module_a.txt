@@ -1,0 +1,127 @@
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b13709-4d2408eae
+model      : spikes/models/gemma-4-E2B-it-Q4_K_M.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Hi Sifat! That's fantastic that you're preparing for the IELTS. I'd be delighted to help you practice your speaking skills today.
+
+We can practice in a few ways. For example, we could:
+
+1. **Have a general conversation:** We can talk about topics like your hobbies, your studies, your hometown (Dhaka), or current events.
+2. **Focus on specific IELTS topics:** We could practice answering common IELTS Part 1 or Part 2 style questions.
+3. **Work on fluency and vocabulary:** I can gently correct your grammar or suggest more advanced vocabulary if you'd like.
+
+**How would you like to start?** Maybe you could tell me a little bit about why you are taking the IELTS exam, or what topics you find interesting to talk about? 😊
+
+[ Prompt: 72.4 t/s | Generation: 58.6 t/s ]
+
+> That's a good start, Sifat! Thank you for sharing.
+
+To help you sound more natural and improve your English for the IELTS, let's look at a few small corrections in that sentence:
+
+**Original:** "Yesterday I go to market and I buyed vegetables because my mother tell me."
+
+**Here are a few ways to correct and improve it:**
+
+1. **Tense Correction (Past Simple):** Since you are talking about something that happened *yesterday*, we need the past tense.
+    * Instead of "I go," use **"I went."**
+    * Instead of "I buyed," the correct past tense of "buy" is **"I bought."**
+    * Instead of "my mother tell me," it should be **"my mother told me."**
+
+**Here are a few better ways to say the same thing:**
+
+* **Option 1 (Simple & Clear):** "Yesterday, I **went** to the market and **bought** vegetables because my mother **told** me to."
+* **Option 2 (Slightly more descriptive):** "Yesterday, I went to the market to buy some vegetables, as my mother asked me to."
+
+**Your Turn!**
+
+[ Prompt: 625.6 t/s | Generation: 58.3 t/s ]
+
+> That's a nice thought, Sifat! It shows you are thinking about plans.
+
+Let's refine that sentence a little bit to make it sound more fluent and natural for an IELTS context.
+
+**Original:** "I am having many money so I can buy a cousin brother a gift."
+
+Here are the key changes:
+
+1. **"I am having many money"** sounds a bit awkward. In English, we usually say **"I have"** when talking about possession, and we don't usually use "many money." We use **"a lot of money"** or **"a lot of money."**
+2. **"buy a cousin brother a gift"** is a bit confusing. We usually say **"buy a gift *for* my cousin."**
+
+**Here are a few better ways to express that idea:**
+
+* **Option 1 (Direct):** "I **have a lot of money**, so I can buy a gift **for** my cousin."
+* **Option 2 (More formal/IELTS style):** "Since I **have sufficient funds**, I plan to buy a gift for my cousin."
+* **Option 3 (Focusing on the action):** "I have enough
+
+[ Prompt: 717.2 t/s | Generation: 57.7 t/s ]
+
+> Thank you for practicing! These are very common types of sentences, and we can definitely work on making them grammatically correct.
+
+Let's look at these two sentences:
+
+**1. "She go to office every day."**
+
+*   **The Issue:** Since this describes a regular, habitual action (something that happens *every day*), we need the **Simple Present Tense**. For third-person singular subjects (She, He, It), we add an **-es** to the verb.
+*   **Correction:** "She **goes** to the office every day." (We usually add "the" before "office".)
+
+**2. "He don't likes coffee."**
+
+*   **The Issue:** This has two errors:
+    *   The negative form of "do" for "he/she/it" is **"does not"** or **"doesn't."**
+    *   When you use "does," the main verb must be in its **base form** (the simple form). So, we don't use "-s" on the main verb.
+*   **Correction:** "He **doesn't like** coffee."
+
+***
+
+**Now, let's try
+
+[ Prompt: 53.4 t/s | Generation: 57.2 t/s ]
+
+> That's a good effort, Sifat! You are trying to use past and present tenses, which is great for IELTS speaking.
+
+Let's look at the two sentences and make them perfect:
+
+**Original:** "I live in Bangladesh from 2020. I didn't went there yesterday."
+
+### Correction Breakdown:
+
+**1. "I live in Bangladesh from 2020."**
+
+*   **The Issue:** When you use "from" and are talking about something that started in the past and continues now, the **Present Perfect Tense** is much better than the Simple Present.
+*   **Better Options:**
+    *   "I **have lived** in Bangladesh **since** 2020." (This is the most natural way to say this.)
+
+**2. "I didn't went there yesterday."**
+
+*   **The Issue:** When you use the auxiliary verb **"did"** (in the negative form), the main verb must always be in its **base form** (the simple form). The past tense form ("went") is incorrect after "did/didn't."
+*   **Correction:** "I **didn't go** there yesterday."
+
+###
+
+[ Prompt: 182.4 t/s | Generation: 56.2 t/s ]
+
+> 
+
+Exiting...

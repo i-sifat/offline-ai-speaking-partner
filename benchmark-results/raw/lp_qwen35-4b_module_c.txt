@@ -1,0 +1,75 @@
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b13709-4d2408eae
+model      : spikes/models/Qwen3.5-4B-Q4_K_M.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> That sounds frustrating! High vegetable prices can really add up. Did you manage to find any affordable options despite the prices, or was it quite expensive everywhere you looked?
+
+[ Prompt: 33.8 t/s | Generation: 23.9 t/s ]
+
+> অ্যাঁ, কাল বাজারে যাওয়াটা তোমার জন্য খুবই অসহজ হয়ে গেল না? 🥬🥕
+
+দাম একটু বেড়ে গেলেও তোমাকে কি কোনো ভালো দামে যাওয়া কোনো সবজি পাওয়া গেল? বসবাসের খরচ বাড়াতে সবজির দাম বেড়ে যাওয়াটা খুবই কষ্টদায়ক। তোমাকে কি কোনো উপায় হলো, নাকি আগামীকাল আবার যাওয়াই হবে?
+
+[ Prompt: 125.1 t/s | Generation: 37.1 t/s ]
+
+> Got it! I have noted down two important things about you:
+
+1.  **Weak Spot:** Your weakest English sound is the **"TH"** sound (like in *think* or *three*).
+2.  **Goal:** You have a **speaking exam in three months**.
+
+With three months to prepare, that is plenty of time to make significant progress. For the "TH" sound specifically, practice will be key. When you practice, I can try to focus on helping you master that specific sound in our conversations to build your confidence before the exam.
+
+Would you like to try saying a simple word with the "TH" sound right now to get started?
+
+[ Prompt: 201.4 t/s | Generation: 37.0 t/s ]
+
+> Yes, Dhaka is known for having very high temperatures, especially during the summer months. Today, it is likely quite hot, which is common for the region.
+
+Since the weather is so warm, do you have any plans for today, or are you staying indoors? Also, since you are preparing for your speaking exam, could we practice talking about how you feel about the weather or describe a hot day in English? I can help you focus on the **"TH"** sound if you'd like (for example, words like *think*, *through*, or *theater*).
+
+[ Prompt: 163.9 t/s | Generation: 36.8 t/s ]
+
+> I remember the two things clearly:
+
+1.  **Your Weakness**: The **"TH"** sound is your weakest English sound (e.g., hard *th* as in *think*, or soft *th* as in *this*).
+2.  **Your Goal**: You have a **speaking exam in three months**.
+
+Is there anything specific about the "TH" sound you'd like to practice right now, perhaps by describing something about your day in Dhaka?
+
+[ Prompt: 188.3 t/s | Generation: 36.7 t/s ]
+
+> There are **366 days** in a leap year.
+
+A leap year occurs every four years to keep our calendar in alignment with the Earth's revolutions around the Sun. It adds an extra day, February 29th, to the calendar year.
+
+[ Prompt: 181.7 t/s | Generation: 36.5 t/s ]
+
+> The capital of Japan is Tokyo.
+
+[ Prompt: 147.8 t/s | Generation: 35.0 t/s ]
+
+> 
+
+Exiting...

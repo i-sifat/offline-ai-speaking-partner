@@ -1,0 +1,89 @@
+breeze vulkan rc= 0 wall= 29.26
+breeze cpu rc= 0 wall= 69.5
+{
+  "tag": "breeze",
+  "family": "breeze_tts",
+  "model": "spikes/audio-cpp/models/breeze-tts-2-q4_0.gguf",
+  "backends": {
+    "vulkan": {
+      "rc": 0,
+      "wall_s": 29.26,
+      "rows": [
+        {
+          "label": "neutral",
+          "rtf": 1.14869,
+          "audio_s": 2.56
+        },
+        {
+          "label": "happy",
+          "rtf": 0.99382,
+          "audio_s": 4.16
+        },
+        {
+          "label": "sad",
+          "rtf": 0.982309,
+          "audio_s": 3.76
+        },
+        {
+          "label": "emphasis",
+          "rtf": 0.987157,
+          "audio_s": 3.6
+        },
+        {
+          "label": "question",
+          "rtf": 1.03408,
+          "audio_s": 1.92
+        },
+        {
+          "label": "long",
+          "rtf": 0.971108,
+          "audio_s": 5.44
+        }
+      ],
+      "tail": ""
+    },
+    "cpu": {
+      "rc": 0,
+      "wall_s": 69.5,
+      "rows": [
+        {
+          "label": "neutral",
+          "rtf": 3.07631,
+          "audio_s": 2.56
+        },
+        {
+          "label": "happy",
+          "rtf": 2.95717,
+          "audio_s": 3.92
+        },
+        {
+          "label": "sad",
+          "rtf": 2.96411,
+          "audio_s": 5.28
+        },
+        {
+          "label": "emphasis",
+          "rtf": 2.99922,
+          "audio_s": 3.44
+        },
+        {
+          "label": "question",
+          "rtf": 3.26323,
+          "audio_s": 2.0
+        },
+        {
+          "label": "long",
+          "rtf": 2.93225,
+          "audio_s": 5.04
+        }
+      ],
+      "tail": ""
+    }
+  },
+  "demo_1min": {
+    "rc": 0,
+    "wall_s": 70.79,
+    "audio_s": 69.3,
+    "rtf_mean": 1.022
+  }
+}

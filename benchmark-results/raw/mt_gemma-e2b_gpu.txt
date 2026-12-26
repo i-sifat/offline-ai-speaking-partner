@@ -1,0 +1,98 @@
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b13709-4d2408eae
+model      : spikes/models/gemma-4-E2B-it-Q4_K_M.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Hello Sifat! It's very nice to meet you.
+
+I am Gemma 4, a large language model developed by Google DeepMind. I can help you practice your English, answer your questions, and have conversations.
+
+Now, I'd love to hear about your day! **How was your day today? Did you do anything interesting?**
+
+[ Prompt: 46.5 t/s | Generation: 57.5 t/s ]
+
+> That sounds like a very common experience! Dealing with high prices for fresh vegetables can be frustrating.
+
+Here are a couple of gentle corrections for your sentence:
+
+**Original:** "Today I went to market for buy vegetables. The vegetable was fresh but price is very high."
+
+**Option 1 (More natural flow):** "Today, I went to the market **to buy** vegetables. The vegetables were fresh, but the **prices** were very high."
+
+**Option 2 (Slightly more formal):** "Today, I went to the market **to purchase** vegetables. They were fresh, but the **prices** were very high."
+
+***
+
+**Now, let's continue our conversation!**
+
+It sounds like you had a busy trip to the market. What kind of vegetables did you buy? Were there any particular vegetables that were especially good?
+
+[ Prompt: 405.4 t/s | Generation: 57.4 t/s ]
+
+> That's a great question! Understanding the difference between singular and plural is very important in English.
+
+Here is a simple explanation:
+
+### 1. "The price is high" (Singular)
+
+*   **Meaning:** This refers to **one single price**.
+*   **When to use it:** You use this when you are talking about the cost of **one item** or the **general cost** of something.
+*   **Example:** "The price of this single mango **is high** today." (One price)
+
+### 2. "The prices are high" (Plural)
+
+*   **Meaning:** This refers to **multiple prices** or the cost of **several items**.
+*   **When to use it:** You use this when you are talking about the cost of **many different vegetables** or **many different things**.
+*   **Example:** "The **prices** of all the vegetables we bought **are high**." (Many prices)
+
+---
+
+**In your case:** Since you bought *many* vegetables
+
+[ Prompt: 548.3 t/s | Generation: 56.7 t/s ]
+
+> That's a wonderful idea! Practicing pronunciation is key to sounding more natural in English.
+
+Here are some tips for a Bengali speaker when learning these two words:
+
+### 1. How to pronounce **"Think"** (/θɪŋk/)
+
+The trickiest part of "think" for many speakers is the **'th' sound**.
+
+*   **The 'th' sound:** This sound is unique to English. It is a **voiceless 'th'** (like in *think*, *three*, *thing*).
+    *   **How to make it:** Gently place the tip of your tongue *between* your upper and lower teeth, and blow air out. You should feel a slight friction of air.
+    *   **Tip for Bengali Speakers:** Bengali does not have this sound. Don't try to make it sound like a 't' or a 'd'. Focus on putting your tongue in that specific position.
+*   **The rest:** The rest of the word is straightforward: **Think**. Try to
+
+[ Prompt: 57.7 t/s | Generation: 56.6 t/s ]
+
+> That's a fun challenge! Here is a short story for you:
+
+A small, fluffy cat named Leo loved to chase sunbeams across the wooden floor. He curled up in a warm patch of sunlight, watching the world move slowly outside the window. As the sky turned brilliant orange and pink, Leo watched the beautiful **sunset**.
+
+[ Prompt: 45.9 t/s | Generation: 55.7 t/s ]
+
+> 
+
+Exiting...

@@ -1,0 +1,58 @@
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b13709-4d2408eae
+model      : spikes/models/Qwen3.5-4B-Q4_K_M.gguf
+ftype      : Q4_K - Medium
+modalities : text
+using custom system prompt
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Hello Sifat! It's great to see you again.
+
+Since you have a speaking exam in three months and want to hit Band 7, we should focus on **accuracy** (fixing those weak TH sounds and final consonants) while also working on **fluency** (speaking smoothly without too many pauses). If your pronunciation is clear, the examiners will listen much better to your ideas.
+
+Let's start! How are you doing today in Dhaka? Did you manage to do anything fun or relaxing?
+
+[ Prompt: 86.6 t/s | Generation: 31.2 t/s ]
+
+> That is great to hear! I am happy to help you practice.
+
+Here is a small correction for your sentence:
+*   **Correction:** "I **think** English speaking is very fun."
+    *   *Note:* You used "tink" instead of "think." Since **TH** is one of your weak sounds, try to practice saying it clearly this time (like the 'h' in 'hot').
+
+How about you? How do you feel about speaking English today?
+
+[ Prompt: 176.6 t/s | Generation: 37.1 t/s ]
+
+> Your goal is to achieve **IELTS Band 7** in your speaking exam.
+
+The exam is in **three months**.
+
+To make sure you prepare well, we can focus on making your TH sounds (like in "think") and final consonants much clearer during our practice sessions. That will help you sound more confident and natural!
+
+What part of your day do you usually have free for practice?
+
+[ Prompt: 171.2 t/s | Generation: 36.8 t/s ]
+
+> 
+
+Exiting...

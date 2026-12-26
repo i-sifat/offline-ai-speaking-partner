@@ -1,0 +1,86 @@
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b13709-4d2408eae
+model      : spikes/models/gemma-4-E2B-it-Q4_K_M.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> That sounds like a frustrating experience. It's never fun when the prices at the market are too high.
+
+**What happened next?** Did you buy anything, or were you just looking?
+
+[ Prompt: 67.3 t/s | Generation: 58.4 t/s ]
+
+> Ah, I see. So, you went to the market yesterday, and the prices were very high.
+
+**That must have been disappointing.** Is there anything specific you were hoping to buy, or are you just mentioning that the prices were a big issue?
+
+[ Prompt: 292.1 t/s | Generation: 58.4 t/s ]
+
+> Thank you for telling me those two very important things. I will absolutely remember them:
+
+1. **Your weakest English sound is the "TH" sound.**
+2. **You have a speaking exam in three months.**
+
+I will keep this in mind as we talk. If you want to practice specific sounds, vocabulary, or conversational topics for your exam, please let me know! I'm happy to help you prepare. 😊
+
+[ Prompt: 357.0 t/s | Generation: 58.0 t/s ]
+
+> That sounds like a very common feeling right now!
+
+Since I don't have real-time access to the current weather in Dhaka, I can't tell you exactly what it is like *right this second*.
+
+**However, I can definitely talk about the weather!**
+
+* **If you tell me what the forecast says, I can comment on it.**
+* **Or, we can practice talking about the weather in English!**
+
+How is the heat affecting you today?
+
+[ Prompt: 378.9 t/s | Generation: 58.3 t/s ]
+
+> I remember two key things about you:
+
+1. **Your Weak Sound:** Your weakest English sound is the **"TH" sound**.
+2. **Your Goal:** You have an **English speaking exam coming up in three months.**
+
+I will keep these points in mind as we chat. If you want to practice using the "TH" sound, or if you want to practice speaking topics for your exam, please let me know! We can work on those together.
+
+[ Prompt: 448.9 t/s | Generation: 57.8 t/s ]
+
+> No problem at all! I can switch gears instantly.
+
+**In a leap year, there are 366 days.**
+
+(A leap year has an extra day, February 29th.)
+
+Is there anything else I can help you with right now?
+
+[ Prompt: 200.2 t/s | Generation: 57.7 t/s ]
+
+> The capital of Japan is Tokyo. It is a very large and modern city.
+
+[ Prompt: 164.6 t/s | Generation: 57.5 t/s ]
+
+> 
+
+Exiting...

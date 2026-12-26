@@ -1,0 +1,42 @@
+{
+  "profile": "android-minimal",
+  "platform": "android-arm64",
+  "models": [
+    {
+      "slot": "llm",
+      "engine": "llama.cpp",
+      "file": "gemma-4-E2B-it-Q4_K_M.gguf",
+      "bytes": 3106738272,
+      "sha256": "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8",
+      "license": "Apache-2.0",
+      "download_url": "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_K_M.gguf"
+    },
+    {
+      "slot": "asr",
+      "engine": "audiocpp-gguf",
+      "file": "moonshine-streaming-small-q8_0.gguf",
+      "bytes": 300622464,
+      "sha256": "98731a08788a6dacc5dc56f32f36153f3373629adc7163ac83498a2702f210a9",
+      "license": "MIT",
+      "download_url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/main/Moonshine-Streaming-GGUF/moonshine-streaming-small-q8_0.gguf"
+    },
+    {
+      "slot": "tts",
+      "engine": "audiocpp-gguf",
+      "file": "supertonic-3-q8_0.gguf",
+      "bytes": 193181124,
+      "sha256": "9afe45ae82a5ffa0a4f0ec4d375ad280a7a2c126e8e1d0699d90514eabc7b918",
+      "license": "BigScience OpenRAIL-M (upstream Supertonic 3)",
+      "download_url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/main/Supertonic-3-GGUF/supertonic-3-q8_0.gguf"
+    },
+    {
+      "slot": "pronunciation",
+      "engine": "onnx",
+      "file": "pronunciada-model.onnx",
+      "bytes": 52000000,
+      "sha256": "",
+      "license": "Apache-2.0 (weights-derived components CC BY 4.0)",
+      "download_url": ""
+    }
+  ]
+}

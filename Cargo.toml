@@ -1,0 +1,28 @@
+[workspace]
+members = ["core", "engines-desktop", "desktop"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+license = "Apache-2.0"
+version = "1.0.0"
+
+# Release hardening: fat LTO + single codegen unit for speed, symbols
+# stripped for size. Panic stays unwind (FFI through audio.cpp/llama
+# must not abort across the boundary).
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+incremental = false
+debug = false
+
+# wgpu-hal 27.0.4 (crates.io) depends on windows 0.58 while
+# gpu-allocator 0.27.0 depends on windows 0.54; the two ID3D12*
+# type universes clash and wgpu-hal's dx12 backend cannot compile
+# for any windows target. The vendored copy is gpu-allocator 0.27.0
+# verbatim except its windows dependency is raised to 0.58.
+# Drop this patch when upstream ships a matched pair.
+[patch.crates-io]
+gpu-allocator = { path = "third_party/gpu-allocator" }

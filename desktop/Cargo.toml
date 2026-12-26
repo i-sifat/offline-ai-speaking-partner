@@ -1,0 +1,30 @@
+[package]
+name = "speaking-partner-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Desktop app for the offline AI speaking partner (CLI-first; GUI follows)"
+
+[dependencies]
+speaking-partner-core = { path = "../core" }
+speaking-partner-engines-desktop = { path = "../engines-desktop" }
+cpal = { version = "0.15", optional = true }
+iced = { version = "0.14", optional = true, features = ["smol", "canvas"] }
+# First-run model downloads (rustls; no native TLS dependency).
+ureq = { version = "2", default-features = false, features = ["tls", "gzip"] }
+
+[features]
+# audio.cpp GGUF adapters (ASR + TTS Vulkan/CPU). Needs libaudiocpp.so
+# via engines-desktop's AUDIOCPP_LIB_DIR (see IMPLEMENTATION_STATUS.md).
+audiocpp = ["speaking-partner-engines-desktop/audiocpp"]
+# llama.cpp LLM adapter (CPU). Needs libclang + cmake at build time.
+llama-cpu = ["speaking-partner-engines-desktop/llama-cpu"]
+# GPU offload for the LLM (needs Vulkan SDK at build time).
+gpu = ["llama-cpu", "speaking-partner-engines-desktop/llama-vulkan"]
+# Microphone capture + speaker playback (cpal/ALSA). Needs ALSA dev
+# headers + pkg-config at build time (see IMPLEMENTATION_STATUS.md
+# for the extracted-.deb recipe used on the dev host).
+mic = ["dep:cpal"]
+# Minimal iced GUI (Elm architecture over the core event model).
+# Implies `mic` because the GUI loop plays replies aloud.
+gui = ["dep:iced", "mic"]

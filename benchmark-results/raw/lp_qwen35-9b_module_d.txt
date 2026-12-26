@@ -1,0 +1,55 @@
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b13709-4d2408eae
+model      : spikes/models/Qwen3.5-9B-Q4_K_M.gguf
+ftype      : Q4_K - Medium
+modalities : text
+using custom system prompt
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Hi Sifat! It's great to see you. Since your exam is in three months and you're aiming for a Band 7, we definitely need to work on those weak sounds.
+
+I suggest we focus on the **"TH"** sound (as in *think* or *this*) and making sure your sentences end with a clear **final consonant**. For example, instead of saying "go" or "run" with a slight breath at the end, try to make that final 'g' or 'n' crisp and short.
+
+How about we start with a quick topic? Maybe you can tell me about your daily routine in Dhaka? Try to include a few sentences about what you usually do in the morning. Don't worry about making mistakes; just try to speak naturally!
+
+[ Prompt: 68.3 t/s | Generation: 21.2 t/s ]
+
+> That's a great attitude, Sifat! I agree, practicing English is very enjoyable.
+
+**Gentle Correction:**
+You wrote "I **tink**," but the correct spelling is "I **think**." Remember to put your tongue between your teeth for that "th" sound! Also, try to end the sentence with a clear stop (like the 'k' in *think*) rather than just letting the air out.
+
+Now, about you: What do you usually do in the morning in Dhaka? Do you wake up early, or do you have some breakfast first? Try to answer using at least two sentences.
+
+[ Prompt: 110.9 t/s | Generation: 22.9 t/s ]
+
+> Your goal is to reach an **IELTS speaking Band 7**, and your exam is in **three months**.
+
+Since you asked that, let's try to answer it yourself in a full sentence using the correct sounds! You can say something like: *"My goal is to get a Band 7, and my exam is in three months."*
+
+Try to make sure your tongue touches your teeth for "th" and that you finish the sentence with a clear "s" sound at the end. Go ahead!
+
+[ Prompt: 95.7 t/s | Generation: 22.8 t/s ]
+
+> 
+
+Exiting...

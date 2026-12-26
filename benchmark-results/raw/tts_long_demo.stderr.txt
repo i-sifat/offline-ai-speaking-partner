@@ -1,0 +1,7 @@
+/project/sherpa-onnx/csrc/offline-tts-kokoro-impl.h:TokenizeFromLexiconStr:789 OOV word skipped: 'Sifat'
+/project/sherpa-onnx/csrc/offline-tts-kokoro-impl.h:TokenizeFromLexiconStr:789 OOV word skipped: 'that's'
+/project/sherpa-onnx/csrc/offline-tts-kokoro-impl.h:TokenizeFromLexiconStr:789 OOV word skipped: 'Bandarban'
+/project/sherpa-onnx/csrc/offline-tts-kokoro-impl.h:TokenizeFromLexiconStr:789 OOV word skipped: 'Cox's'
+/project/sherpa-onnx/csrc/offline-tts-kokoro-impl.h:TokenizeFromLexiconStr:789 OOV word skipped: 'Bazar'
+/project/sherpa-onnx/csrc/offline-tts-kokoro-impl.h:TokenizeFromLexiconStr:789 OOV word skipped: 'Here's'
+/project/sherpa-onnx/csrc/offline-tts-kokoro-impl.h:TokenizeFromLexiconStr:789 OOV word skipped: 'Sifat'

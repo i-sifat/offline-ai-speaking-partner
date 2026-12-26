@@ -1,0 +1,80 @@
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b13709-4d2408eae
+model      : spikes/models/Llama-3.2-3B-Instruct-Q4_K_M.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Hello Sifat! My name is Emily, and I'm an AI assistant. I'm happy to meet you and help you practice your English skills.
+
+How are you doing today? What have you been up to in Dhaka? Have you been to school or university, or do you have any fun plans for the day?
+
+[ Prompt: 159.1 t/s | Generation: 44.4 t/s ]
+
+> I'm glad you went to the market to buy fresh vegetables, Sifat. It can be challenging to find affordable options, especially in big cities like Dhaka.
+
+So, you were trying to buy vegetables, but the prices were too high? That sounds frustrating. Did you end up buying anything, or did you have to leave the market without making a purchase?
+
+(By the way, I noticed you said "buy vegetables" - in English, we typically say "buy vegetables" instead of "buy vegetable". We also use the plural form "vegetables" to refer to more than one item. So, the correct sentence would be "I went to the market to buy some fresh vegetables.")
+
+Also, you said "The vegetable was fresh but price is very high" - I think you meant to say "The vegetables were fresh but the price was very high". We use the plural form "vegetables" and the word "price" instead of "price is very high". So, the corrected sentence would be "The vegetables were fresh, but the price was very high".
+
+[ Prompt: 213.5 t/s | Generation: 51.9 t/s ]
+
+> When you say "price is high", it's like saying "one price is high". But when you say "prices are high", it means "many prices are high".
+
+Think of it like this: if you're looking at a bunch of different prices, you can say all of them are high together. But if you're talking about just one specific price, you can say it's high.
+
+For example:
+- "The price of this item is high." (one price is high)
+- "All the prices in this store are high." (many prices are high)
+
+So, "prices are high" is a more general way to talk about multiple prices being high, while "price is high" is more specific to one price.
+
+Does that make sense, Sifat?
+
+[ Prompt: 218.2 t/s | Generation: 50.8 t/s ]
+
+> In English, the word "think" is pronounced as /θɪŋk/ (think) with a distinct "th" sound. For Bengali speakers, here are some tips:
+
+* Pay attention to the "th" sound, which is a sharp, throaty sound. It's different from the "th" sound in Bengali, which is more like a soft "th" sound.
+* Try to make the sound with your tongue against the roof of your mouth, just behind your top teeth. This will help you produce the correct "th" sound.
+* Try to say the word "think" slowly and clearly, so you can get the sound right.
+
+Now, let's talk about the word "three". The English pronunciation of "three" is /θriː/ (three) with a long, open "e" sound.
+
+For Bengali speakers, here are some tips:
+
+* Pay attention to the length of the "e" sound. In English, the "e" sound is often longer than in Bengali.
+* Try to say
+
+[ Prompt: 189.3 t/s | Generation: 50.1 t/s ]
+
+> Here's a short story about a cat:
+
+Whiskers, a sleek black cat, spent her days lounging in the sun-drenched windows of her owner's cozy apartment, chasing the occasional fly. But when the sun began to set, Whiskers' ears perked up, and she would eagerly await the arrival of her favorite human, who would take her on a leisurely stroll through the park. As the stars began to twinkle in the night sky, Whiskers would curl up beside her owner, purring contentedly as they watched the evening sunset.
+
+[ Prompt: 308.5 t/s | Generation: 49.3 t/s ]
+
+> 
+
+Exiting...

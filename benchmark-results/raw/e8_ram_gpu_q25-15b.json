@@ -1,0 +1,27 @@
+{
+  "command": [
+    "spikes/llama-vulkan/llama-b13709/llama-cli",
+    "-m",
+    "spikes/models/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    "-p",
+    "Hello, I want to practice English conversation. Tell me about Dhaka in three sentences in detail.",
+    "-n",
+    "128",
+    "-t",
+    "4",
+    "-ngl",
+    "99",
+    "-dev",
+    "Vulkan0",
+    "--temp",
+    "0.7",
+    "--simple-io"
+  ],
+  "exit_code": 0,
+  "wall_s": 7.22,
+  "peak_rss_mb": 1202.3,
+  "vram_before_mb": 727.6,
+  "peak_vram_mb": 2685.3,
+  "vram_delta_mb": 1957.7,
+  "perf_line": "[ Prompt: 206.8 t/s | Generation: 71.1 t/s ]"
+}

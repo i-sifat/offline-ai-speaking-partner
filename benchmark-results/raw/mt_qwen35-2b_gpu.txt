@@ -1,0 +1,85 @@
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b13709-4d2408eae
+model      : spikes/models/Qwen3.5-2B-Q4_K_M.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Hello, Sifat! It is wonderful to meet you. I am **Qwen3.5**, a large language model developed by Tongyi Lab. I live in a vast digital space where I can help you with everything from writing and coding to analyzing documents and even learning new languages.
+
+Since you live in **Dhaka**, Bangladesh—a city rich in culture and history—I am happy to connect with you there. How was your day so far? Did you manage to attend class or work on any projects? Let me know how I can help you today!
+
+[ Prompt: 43.7 t/s | Generation: 55.9 t/s ]
+
+> That sounds like a tiring day! Visiting the market can be very rewarding, but sometimes the prices can feel quite high. It is natural to feel a bit disappointed when you find something fresh but pay too much for it.
+
+You used to say, "Today I went to market for buy vegetables." In English, we usually say, **"I went to the market to buy vegetables."** Notice that the verb "to" is added after "buy" to connect the two actions smoothly.
+
+Also, instead of just saying "price is very high," we can be more specific, such as:
+*   **"The price is quite high."**
+*   **"It's expensive for so many vegetables."**
+
+Here is a corrected and slightly more natural version of your sentence:
+> "Today I went to the market to buy vegetables, but the vegetables were fresh and the price was very high."
+
+Now, how was your day at the market? Did you find any good deals, or were the prices really as you said?
+
+[ Prompt: 410.4 t/s | Generation: 72.8 t/s ]
+
+> This is a great question! The difference comes down to **singles** (one thing) vs. **plurals** (many things).
+
+Here is the simple breakdown:
+
+1.  **"Price is high" (Singular)**
+    *   **What it means:** You are looking at **one** specific item, or the price of that single item is high.
+    *   **Example:** "The **apple** is expensive." or "The price of **tomatoes** is high."
+    *   **Usage:** You usually use "price" when talking about a specific product or the general cost of a category.
+
+2.  **"Prices are high" (Plural)**
+    *   **What it means:** You are talking about **many** different items, all of which are expensive, or the cost for several items at once.
+    *   **Example:** "The price of **vegetables** is high." (This implies many veggies).
+    *   **Usage:** You use "prices" when you are referring
+
+[ Prompt: 503.0 t/s | Generation: 72.0 t/s ]
+
+> That's a great idea! Practicing pronunciation is a fantastic way to improve your English, especially when your native language (Bengali) is similar but not identical to English.
+
+Here are simple tips and examples for the words **"think"** and **"three"**:
+
+### 1. The Word: **Think**
+*   **Pronunciation:** /θɪŋk/
+*   **Key Sound:** The letter **"th"** sounds exactly like the **"th" in "the"** or **"this"**. It is not the English "th" sound as in "that." It is a fricative sound (like air moving between two teeth).
+    *   *Tip:* Imagine sliding your tongue sideways between your front teeth to make a hissing sound.
+*   **Common Mistake:** Many non-native speakers accidentally pronounce it like "th**ink**" (which sounds like "th**ink**").
+*   **Correct:** "Th**ink**" (with a hissing 'th').
+
+### 2. The Word
+
+[ Prompt: 522.9 t/s | Generation: 73.3 t/s ]
+
+> One day, a curious cat named Pip walked into a small garden and saw a beautiful sunset painting the sky. He watched the sun set over the hills with wide eyes and felt very happy. Pip then quietly sat on the grass and watched the last light of the sunset fade away.
+
+[ Prompt: 541.6 t/s | Generation: 71.3 t/s ]
+
+> 
+
+Exiting...
