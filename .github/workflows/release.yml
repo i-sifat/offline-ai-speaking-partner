@@ -44,6 +44,10 @@ jobs:
         run: cargo build --release -p speaking-partner-desktop --features audiocpp,gpu,mic,gui
         env:
           RUSTFLAGS: "-C link-arg=-Wl,-rpath,$ORIGIN/lib"
+      - name: Smoke check (binary starts without any models)
+        run: |
+          ./target/release/speaking-partner-desktop voices >/dev/null
+          ./target/release/speaking-partner-desktop models list >/dev/null
       - name: Fetch audio.cpp Linux runtime
         run: |
           mkdir -p audiocpp-pkg && cd audiocpp-pkg
@@ -74,22 +78,22 @@ jobs:
             ldd "$OUT/speaking-partner-desktop" || true;
             echo "--- bundled libs ---"; ls -l "$OUT/lib"; } > "$OUT/BUILD_INFO.txt"
           echo "PKG=$PKG" >> "$GITHUB_ENV"
-      - name: Tarball
+      - name: Tarball (zstd: half the size of gz here, unpacks fast)
         run: |
-          tar -czf "dist/$PKG.tar.gz" -C dist "$PKG"
-          (cd dist && sha256sum "$PKG.tar.gz" > "$PKG.tar.gz.sha256")
-          if tar -tzf "dist/$PKG.tar.gz" | grep -E '\.gguf$|\.onnx$|\.safetensors$'; then
+          tar -I 'zstd -19' -cf "dist/$PKG.tar.zst" -C dist "$PKG"
+          (cd dist && sha256sum "$PKG.tar.zst" > "$PKG.tar.zst.sha256")
+          if tar -t --zstd -f "dist/$PKG.tar.zst" | grep -E '\.gguf$|\.onnx$|\.safetensors$'; then
             echo "ERROR: model weights in package" >&2; exit 1
           fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.PKG }}
-          path: dist/${{ env.PKG }}.tar.gz*
+          path: dist/${{ env.PKG }}.tar.zst*
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/${{ env.PKG }}.tar.gz*
+          files: dist/${{ env.PKG }}.tar.zst*
 
   windows:
     runs-on: windows-latest
@@ -115,6 +119,11 @@ jobs:
         env:
           CMAKE_GENERATOR: Ninja
           _CL_: /FS
+      - name: Smoke check (binary starts without any models)
+        run: |
+          .\target\release\speaking-partner-desktop.exe voices | Out-Null
+          .\target\release\speaking-partner-desktop.exe models list | Out-Null
+        shell: pwsh
       - name: Fetch audio.cpp Windows runtime
         run: |
           New-Item -ItemType Directory -Force audiocpp-pkg | Out-Null

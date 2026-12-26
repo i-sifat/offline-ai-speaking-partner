@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the Linux distributable (no model bytes inside).
 #
-# Contents of dist/speaking-partner-<ver>-linux-x86_64.tar.gz:
+# Contents of dist/speaking-partner-<ver>-linux-x86_64.tar.zst:
 #   speaking-partner-desktop          release binary ($ORIGIN/lib rpath)
 #   lib/libaudiocpp.so*, libggml*.so* audio.cpp runtime (dlopen'ed)
 #   models/                           empty; filled by `models download`
@@ -133,12 +133,12 @@ MD
 
 echo "== tarring"
 mkdir -p dist
-tar -czf "dist/$PKG.tar.gz" -C dist "$PKG"
-(cd dist && sha256sum "$PKG.tar.gz" > "$PKG.tar.gz.sha256")
-ls -lh "dist/$PKG.tar.gz"
+tar -I 'zstd -19' -cf "dist/$PKG.tar.zst" -C dist "$PKG"
+(cd dist && sha256sum "$PKG.tar.zst" > "$PKG.tar.zst.sha256")
+ls -lh "dist/$PKG.tar.zst"
 echo "== contents (must contain NO model weights)"
-tar -tzf "dist/$PKG.tar.gz" | head -40
-if tar -tzf "dist/$PKG.tar.gz" | grep -E '\.gguf$|\.onnx$|\.safetensors$'; then
+tar -t --zstd -f "dist/$PKG.tar.zst" | head -40
+if tar -t --zstd -f "dist/$PKG.tar.zst" | grep -E '\.gguf$|\.onnx$|\.safetensors$'; then
   echo "ERROR: model weights leaked into the distributable" >&2
   exit 1
 fi
