@@ -72,6 +72,16 @@ PATH="$CROSS_BIN:$MINGW_USR_BIN:/usr/bin:/bin" x86_64-w64-mingw32-dlltool \
   -d "$WSDK/Lib/vulkan-1.def" -l "$WSDK/Lib/libvulkan-1.a" -D vulkan-1.dll
 cp "$WSDK/Lib/libvulkan-1.a" "$WSDK/Lib/vulkan-1.lib"
 
+# ggml-cpu.c guards the Windows 10 power-throttling API behind
+# _WIN32_WINNT >= 0x0602, but MinGW-w64 only declares the
+# THREAD_POWER_THROTTLING_* symbols when _WIN32_WINNT >= 0x0A00.
+# The cmake crate overrides CMAKE_C_FLAGS on the command line, so
+# setting it in the toolchain file is ignored; patch the source.
+for f in "$HOME"/.cargo/registry/src/*/llama-cpp-sys-2-*/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c; do
+  [ -f "$f" ] || continue
+  grep -q '_WIN32_WINNT 0x0A00' "$f" || sed -i '1i#define _WIN32_WINNT 0x0A00' "$f"
+done
+
 # Cross toolchain for the cmake crate (target-specific env name so
 # the generic one never leaks into ggml's host-side subproject).
 cat > "$WSDK/TC/cross.cmake" <<EOF
