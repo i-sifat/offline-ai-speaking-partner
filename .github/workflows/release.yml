@@ -179,6 +179,11 @@ jobs:
         env:
           CMAKE_GENERATOR: Ninja
           _CL_: /FS
+          # belt and braces against the pdb race: embedded debug
+          # info means cl never touches a shared .pdb at all, and
+          # fewer parallel jobs means less of everything else
+          CMAKE_MSVC_DEBUG_INFORMATION_FORMAT: Embedded
+          CARGO_BUILD_JOBS: "4"
       - name: Smoke check (binary starts without any models)
         run: |
           .\target\release\speaking-partner-desktop.exe voices | Out-Null
