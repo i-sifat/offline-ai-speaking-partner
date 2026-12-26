@@ -3,7 +3,7 @@
 //! The core owns conversation logic, model registry semantics, pronunciation
 //! feedback selection, prosody DSP, and local persistence contracts. It has
 //! no Android, desktop-audio, network, or inference-runtime dependencies:
-//! concrete engines (sherpa-onnx, llama.cpp, ONNX Runtime) are injected
+//! concrete engines (llama.cpp, audio.cpp) are injected
 //! behind the traits in [`engines`]. This keeps the core testable with fake
 //! engines on any host, including CI machines without model files.
 

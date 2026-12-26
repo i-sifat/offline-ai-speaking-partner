@@ -1,6 +1,6 @@
 //! Inference engine traits.
 //!
-//! Platform implementations wrap sherpa-onnx (ASR/VAD/TTS), llama.cpp (LLM),
+//! Platform implementations wrap audio.cpp (ASR/TTS), llama.cpp (LLM),
 //! and ONNX Runtime (pronunciation). The core depends only on these traits,
 //! so model/engine swaps are configuration changes, not redesigns.
 
@@ -76,7 +76,7 @@ impl Message {
     }
 }
 
-/// Speech-to-text. Implementations: sherpa-onnx streaming ASR (Moonshine by
+/// Speech-to-text. Implementations: audio.cpp streaming ASR (Moonshine by
 /// default), whisper.cpp as an importable fallback profile.
 pub trait AsrEngine: Send {
     fn sample_rate(&self) -> u32 {
@@ -85,7 +85,7 @@ pub trait AsrEngine: Send {
     fn transcribe(&mut self, audio: &[f32]) -> EngineResult<String>;
 }
 
-/// Text-to-speech. Implementations: Kokoro-82M via sherpa-onnx.
+/// Text-to-speech. Implementations: audio.cpp GGUF families.
 pub trait TtsEngine: Send {
     fn sample_rate(&self) -> u32 {
         24_000

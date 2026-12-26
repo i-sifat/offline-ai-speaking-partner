@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 #[derive(Debug, Clone)]
 pub struct EngineOptions {
     /// Root containing `models/` (LLM) and `audio-cpp/models/` (GGUF
-    /// ASR/TTS) plus `sherpa/` (legacy bundles). Dev default: `spikes`.
+    /// ASR/TTS). Dev default: resolved shipped layout (see below).
     pub models_root: PathBuf,
     pub tts_profile_id: String,
     pub tts_voice: Option<String>,
@@ -346,7 +346,7 @@ pub fn build_manager(
         other => {
             return Err(format!(
                 "TTS engine '{other}' for profile {} is not wired in desktop file mode yet \
-                 (legacy sherpa profiles remain available via engines-desktop adapters)",
+                 (only audiocpp-gguf profiles are wired in the desktop app)",
                 profile.id
             ));
         }

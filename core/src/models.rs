@@ -30,7 +30,7 @@ pub fn sha256_of_file(path: &Path) -> io::Result<String> {
 pub struct ModelEntry {
     /// Engine slot this file fills: "llm" | "asr" | "tts" | "pronunciation" | "vad" | "wake_word".
     pub slot: String,
-    /// Engine implementation name: "llama.cpp" | "sherpa-onnx" | "onnx" ...
+    /// Engine implementation name: "llama.cpp" | "audiocpp-gguf" | "onnx" ...
     pub engine: String,
     /// File name within the models directory.
     pub file: String,
@@ -371,11 +371,10 @@ pub struct TtsVoice {
 pub struct TtsProfile {
     pub id: String,
     pub label: String,
-    /// "audiocpp-gguf" (Vulkan-capable primary path) or
-    /// "sherpa-onnx" (legacy CPU adapters, kept selectable).
+    /// "audiocpp-gguf" (the Vulkan path).
     pub engine: String,
     /// audio.cpp family hint (e.g. "supertonic", "qwen3_tts");
-    /// empty for sherpa-onnx legacy profiles.
+    /// the audio.cpp family of this profile.
     pub audiocpp_family: String,
     /// Per-request options applied by the audio.cpp adapter
     /// (e.g. language/instruct for families that declare them).
@@ -576,37 +575,6 @@ pub fn tts_profiles() -> Vec<TtsProfile> {
             sample_rate: 24_000,
             user_score: None,
             license_note: "Apache-2.0 (upstream; verify GGUF repack terms)".to_string(),
-        },
-        // Legacy sherpa-onnx adapters (CPU-only; kept selectable).
-        TtsProfile {
-            id: "supertonic_sherpa".to_string(),
-            label: "Supertonic 3 (sherpa-onnx, CPU, legacy)".to_string(),
-            engine: "sherpa-onnx".to_string(),
-            audiocpp_family: "".to_string(),
-            request_options: vec![],
-            model_file: "sherpa-onnx-supertonic-3-tts-int8-2026-05-11".to_string(),
-            voices: supertonic_voices,
-            default_voice: "sid6".to_string(),
-            rtf_vulkan: None,
-            rtf_cpu: Some(0.22),
-            sample_rate: 44_100,
-            user_score: None,
-            license_note: "bundle LICENSE (verify before shipping)".to_string(),
-        },
-        TtsProfile {
-            id: "pocket_sherpa".to_string(),
-            label: "Pocket TTS (sherpa-onnx, CPU, legacy)".to_string(),
-            engine: "sherpa-onnx".to_string(),
-            audiocpp_family: "".to_string(),
-            request_options: vec![],
-            model_file: "sherpa-onnx-pocket-tts-int8-2026-01-26".to_string(),
-            voices: voices(&[("clone", "Voice clone (reference)")]),
-            default_voice: "clone".to_string(),
-            rtf_vulkan: None,
-            rtf_cpu: Some(0.53),
-            sample_rate: 24_000,
-            user_score: None,
-            license_note: "upstream Pocket TTS license (verify before shipping)".to_string(),
         },
     ]
 }
