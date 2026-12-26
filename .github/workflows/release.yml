@@ -78,7 +78,7 @@ jobs:
             ldd "$OUT/speaking-partner-desktop" || true;
             echo "--- bundled libs ---"; ls -l "$OUT/lib"; } > "$OUT/BUILD_INFO.txt"
           echo "PKG=$PKG" >> "$GITHUB_ENV"
-      - name: Tarball (zstd: half the size of gz here, unpacks fast)
+      - name: Tarball with zstd (half the size of gz, unpacks fast)
         run: |
           tar -I 'zstd -19' -cf "dist/$PKG.tar.zst" -C dist "$PKG"
           (cd dist && sha256sum "$PKG.tar.zst" > "$PKG.tar.zst.sha256")
