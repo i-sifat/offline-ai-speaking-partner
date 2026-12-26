@@ -37,7 +37,7 @@ jobs:
             cmake pkg-config libclang-dev \
             libvulkan-dev glslc spirv-headers \
             libasound2-dev libwayland-dev libxkbcommon-dev \
-            libfontconfig1-dev patchelf
+            libfontconfig1-dev patchelf rpm
       - name: Core tests
         run: cargo test --workspace
       - name: Build (release, Vulkan)
@@ -78,6 +78,66 @@ jobs:
             ldd "$OUT/speaking-partner-desktop" || true;
             echo "--- bundled libs ---"; ls -l "$OUT/lib"; } > "$OUT/BUILD_INFO.txt"
           echo "PKG=$PKG" >> "$GITHUB_ENV"
+      - name: Build deb and rpm packages
+        run: |
+          VER=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          SRC="dist/$PKG"
+          STAGE="dist/stage"
+          rm -rf "$STAGE" dist/debroot
+          mkdir -p "$STAGE/usr/bin" "$STAGE/usr/lib/speaking-partner" "$STAGE/usr/share/speaking-partner/models" "$STAGE/usr/share/doc/speaking-partner"
+          cp "$SRC/speaking-partner-desktop" "$STAGE/usr/bin/"
+          patchelf --set-rpath '$ORIGIN/../lib/speaking-partner' "$STAGE/usr/bin/speaking-partner-desktop"
+          cp -P "$SRC"/lib/* "$STAGE/usr/lib/speaking-partner/"
+          cp "$SRC/models/README-models.txt" "$STAGE/usr/share/speaking-partner/models/"
+          cp "$SRC/README.md" "$STAGE/usr/share/doc/speaking-partner/" 2>/dev/null || true
+          cp -r "$SRC/LICENSES" "$STAGE/usr/share/doc/speaking-partner/"
+          cp -r "$STAGE" dist/debroot
+          mkdir -p dist/debroot/DEBIAN
+          {
+            echo "Package: speaking-partner"
+            echo "Version: $VER"
+            echo "Section: utils"
+            echo "Priority: optional"
+            echo "Architecture: amd64"
+            echo "Maintainer: i-sifat <isifat011@gmail.com>"
+            echo "Depends: libc6, libvulkan1, libasound2t64 | libasound2"
+            echo "Installed-Size: $(du -sk dist/debroot | cut -f1)"
+            echo "Description: Offline AI English speaking partner"
+            echo " Fully offline conversational English practice partner."
+            echo " Models download once (verified by SHA-256), then everything"
+            echo " runs locally. No account, no telemetry."
+          } > dist/debroot/DEBIAN/control
+          dpkg-deb --build --root-owner-group dist/debroot "dist/speaking-partner_${VER}_amd64.deb"
+          mkdir -p ~/rpmbuild/SOURCES ~/rpmbuild/SPECS dist/rpmsrc/speaking-partner-$VER
+          cp -r "$STAGE/usr" dist/rpmsrc/speaking-partner-$VER/
+          tar -czf ~/rpmbuild/SOURCES/speaking-partner-$VER.tar.gz -C dist/rpmsrc speaking-partner-$VER
+          cat > ~/rpmbuild/SPECS/speaking-partner.spec <<SPEC
+          Name: speaking-partner
+          Version: $VER
+          Release: 1%{?dist}
+          Summary: Offline AI English speaking partner
+          License: Apache-2.0
+          BuildArch: x86_64
+          %description
+          Fully offline conversational English practice partner. Models
+          download once (verified by SHA-256), then everything runs locally.
+          %prep
+          %setup -q
+          %install
+          mkdir -p %{buildroot}
+          cp -a usr %{buildroot}/
+          %files
+          /usr/bin/speaking-partner-desktop
+          /usr/lib/speaking-partner/
+          /usr/share/speaking-partner/
+          /usr/share/doc/speaking-partner/
+          %changelog
+          * $(date +'%a %b %d %Y') i-sifat <isifat011@gmail.com> - $VER-1
+          - initial package
+          SPEC
+          rpmbuild --bb ~/rpmbuild/SPECS/speaking-partner.spec
+          cp ~/rpmbuild/RPMS/x86_64/speaking-partner-$VER-1*.rpm dist/
+          ls -lh dist/*.deb dist/*.rpm
       - name: Tarball with zstd (half the size of gz, unpacks fast)
         run: |
           tar -I 'zstd -19' -cf "dist/$PKG.tar.zst" -C dist "$PKG"
@@ -88,12 +148,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.PKG }}
-          path: dist/${{ env.PKG }}.tar.zst*
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/${{ env.PKG }}.tar.zst*
+          path: |
+            dist/${{ env.PKG }}.tar.zst
+            dist/${{ env.PKG }}.tar.zst.sha256
+            dist/*.deb
+            dist/*.rpm
 
   windows:
     runs-on: windows-latest
@@ -157,8 +216,26 @@ jobs:
         with:
           name: ${{ env.PKG }}
           path: dist/${{ env.PKG }}.zip*
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+
+  # Publishes only when BOTH platform jobs passed (needs). The
+  # per-job attach steps are gone on purpose: a half release with
+  # just one platform's package is worse than none.
+  release:
+    needs: [linux, windows]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          files: dist/${{ env.PKG }}.zip*
+          pattern: speaking-partner-*
+          path: dist-assets
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist-assets/*.tar.zst
+            dist-assets/*.tar.zst.sha256
+            dist-assets/*.deb
+            dist-assets/*.rpm
+            dist-assets/*.zip
+            dist-assets/*.zip.sha256
