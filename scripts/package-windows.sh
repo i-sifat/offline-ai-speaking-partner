@@ -10,7 +10,6 @@
 #                                     full path + DLL search finds deps)
 #   msvcp140*.dll, vcruntime140*.dll,
 #   vcomp140.dll                      MSVC runtime for audiocpp.dll
-#   sherpa-onnx-*.dll, onnxruntime*.dll  legacy sherpa runtime
 #   models/                           empty; filled by `models download`
 #   README.md, LICENSES/, BUILD_INFO.txt (incl. PE import table)
 #
@@ -114,9 +113,6 @@ mkdir -p "$OUT/models" "$OUT/LICENSES"
 cp "$EXE" "$OUT/speaking-partner-desktop.exe"
 cp "$ADIR/pkg/libs/"*.dll "$OUT/"
 cp "$ADIR/pkg/LICENSE" "$OUT/LICENSES/audio.cpp-APACHE-2.0.txt"
-for f in "$REL"/sherpa-onnx-*.dll "$REL"/onnxruntime*.dll; do
-  [ -e "$f" ] && cp -P "$f" "$OUT/" || true
-done
 cp /usr/share/common-licenses/Apache-2.0 "$OUT/LICENSES/workspace-APACHE-2.0.txt" 2>/dev/null || true
 
 cat > "$OUT/models/README-models.txt" <<'TXT'

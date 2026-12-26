@@ -4,7 +4,6 @@
 # Contents of dist/speaking-partner-<ver>-linux-x86_64.tar.gz:
 #   speaking-partner-desktop          release binary ($ORIGIN/lib rpath)
 #   lib/libaudiocpp.so*, libggml*.so* audio.cpp runtime (dlopen'ed)
-#   lib/libsherpa*.so, libonnxruntime* legacy sherpa runtime
 #   models/                           empty; filled by `models download`
 #   README.md, LICENSES/, BUILD_INFO.txt
 #
@@ -42,10 +41,6 @@ cp target/release/speaking-partner-desktop "$OUT/"
 cp spikes/audio-cpp/libpkg/libs/libaudiocpp.so* "$OUT/lib/"
 cp spikes/audio-cpp/libpkg/libs/libggml*.so* "$OUT/lib/"
 cp spikes/audio-cpp/libpkg/LICENSE "$OUT/LICENSES/audio.cpp-APACHE-2.0.txt"
-# sherpa-onnx shared runtime copied next to the cargo binary at build
-for f in target/release/libsherpa* target/release/libonnxruntime*; do
-  [ -e "$f" ] && cp -P "$f" "$OUT/lib/" || true
-done
 cp /usr/share/common-licenses/Apache-2.0 "$OUT/LICENSES/workspace-APACHE-2.0.txt" 2>/dev/null || true
 
 if [ -n "$PATCHELF" ]; then

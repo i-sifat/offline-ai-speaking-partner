@@ -60,9 +60,6 @@ jobs:
           find audiocpp-pkg -name 'libaudiocpp.so*' -exec cp -P {} "$OUT/lib/" \;
           find audiocpp-pkg -name 'libggml*.so*' -exec cp -P {} "$OUT/lib/" \;
           find audiocpp-pkg -name 'LICENSE*' -exec cp {} "$OUT/LICENSES/audio.cpp-APACHE-2.0.txt" \; || true
-          for f in target/release/libsherpa* target/release/libonnxruntime*; do
-            [ -e "$f" ] && cp -P "$f" "$OUT/lib/" || true
-          done
           cp /usr/share/common-licenses/Apache-2.0 "$OUT/LICENSES/workspace-APACHE-2.0.txt" || true
           patchelf --set-rpath '$ORIGIN' "$OUT/lib/libaudiocpp.so" || true
           printf 'Empty by design: run ../speaking-partner-desktop models download (verified by SHA-256).\n' > "$OUT/models/README-models.txt"
