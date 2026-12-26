@@ -177,13 +177,6 @@ fn model_path(root: &std::path::Path, subdir: &str, file: &str) -> PathBuf {
 }
 
 #[cfg(feature = "audiocpp")]
-impl EngineOptions {
-    fn tts_profile_engine_is_audiocpp(&self) -> bool {
-        true
-    }
-}
-
-#[cfg(feature = "audiocpp")]
 fn build_audiocpp_tts(
     opts: &EngineOptions,
     profile: &TtsProfile,
