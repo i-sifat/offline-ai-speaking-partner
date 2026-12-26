@@ -76,13 +76,16 @@ cp "$WSDK/Lib/libvulkan-1.a" "$WSDK/Lib/vulkan-1.lib"
 # _WIN32_WINNT >= 0x0602, but MinGW-w64 only declares the
 # THREAD_POWER_THROTTLING_* symbols when _WIN32_WINNT >= 0x0A00.
 # The cmake crate overrides CMAKE_C_FLAGS on the command line, so
-# setting it in the toolchain file is ignored; patch the source.
-# Cargo extracts the crate on first build, so fetch first.
-cargo fetch -p speaking-partner-desktop 2>/dev/null || true
-for f in "$HOME"/.cargo/registry/src/*/llama-cpp-sys-2-*/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c; do
-  [ -f "$f" ] || continue
-  grep -q '_WIN32_WINNT 0x0A00' "$f" || sed -i '1i#define _WIN32_WINNT 0x0A00' "$f"
-done
+# setting it in the toolchain file is ignored; inject the define
+# through a compiler wrapper instead.
+mkdir -p /tmp/opencode/mingw-wrap
+cat > /tmp/opencode/mingw-wrap/x86_64-w64-mingw32-gcc <<'WRAP'
+#!/bin/sh
+exec /tmp/opencode/mingw-bin/x86_64-w64-mingw32-gcc -D_WIN32_WINNT=0x0A00 "$@"
+WRAP
+chmod +x /tmp/opencode/mingw-wrap/x86_64-w64-mingw32-gcc
+# keep the cross-bin on PATH ahead of /usr/bin
+export PATH="/tmp/opencode/mingw-wrap:$PATH"
 
 # Cross toolchain for the cmake crate (target-specific env name so
 # the generic one never leaks into ggml's host-side subproject).
@@ -128,7 +131,7 @@ if [ -d "$ROOT/spikes/tools/llvm/usr/lib/llvm-19/lib" ]; then
   export LIBCLANG_PATH="$ROOT/spikes/tools/llvm/usr/lib/llvm-19/lib"
   export BINDGEN_EXTRA_CLANG_ARGS="'-I$ROOT/spikes/tools/llvm/usr/lib/llvm-19/lib/clang/19/include'"
 fi
-export CC_x86_64_pc_windows_gnu="$CROSS_BIN/x86_64-w64-mingw32-gcc"
+export CC_x86_64_pc_windows_gnu="/tmp/opencode/mingw-wrap/x86_64-w64-mingw32-gcc"
 export CXX_x86_64_pc_windows_gnu="$CROSS_BIN/x86_64-w64-mingw32-g++"
 export AR_x86_64_pc_windows_gnu="$CROSS_BIN/x86_64-w64-mingw32-ar"
 export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER="$CROSS_BIN/x86_64-w64-mingw32-gcc"
