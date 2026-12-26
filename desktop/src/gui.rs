@@ -33,7 +33,6 @@ enum Status {
     Idle,
     Loading,
     Listening,
-    Working,
     Error(String),
 }
 
@@ -43,7 +42,6 @@ impl Status {
             Status::Idle => "Tap Talk to start".to_string(),
             Status::Loading => "Getting ready…".to_string(),
             Status::Listening => "Listening…".to_string(),
-            Status::Working => "Thinking…".to_string(),
             Status::Error(e) => format!("Something went wrong: {e}"),
         }
     }
@@ -67,7 +65,6 @@ enum WorkerCmd {
     SetVoice(String),
     /// Download the minimal model set into the given root.
     Download(std::path::PathBuf),
-    Shutdown,
 }
 
 enum UiEvent {
@@ -257,7 +254,7 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                     mgr.set_tts_voice(voice);
                 }
             }
-            Ok(WorkerCmd::Shutdown) | Err(_) => break,
+            Err(_) => break, // UI dropped the sender: exit
         }
     }
 }
@@ -497,7 +494,7 @@ impl Program<Message> for OrbProgram {
 fn orb_mode(state: &AppState) -> (OrbMode, f32) {
     match &state.status {
         Status::Error(_) => (OrbMode::Error, 0.0),
-        Status::Loading | Status::Working => (OrbMode::Thinking, 0.0),
+        Status::Loading => (OrbMode::Thinking, 0.0),
         Status::Listening => {
             if state.pending_turn {
                 (OrbMode::Thinking, 0.0)
