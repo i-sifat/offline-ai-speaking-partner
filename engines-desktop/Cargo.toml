@@ -7,8 +7,8 @@ description = "Desktop engine adapters (llama.cpp LLM, audio.cpp ASR/TTS) behind
 
 [dependencies]
 speaking-partner-core = { path = "../core" }
-# Optional llama.cpp binding (Phase 2.2 spike). Off by default so the
-# sherpa-only build stays fast; enable with --features llama-cpu.
+# Optional llama.cpp binding. Off by default so plain builds stay
+# fast; enable with --features llama-cpu.
 # The crate compiles its vendored llama.cpp at build time.
 llama-cpp-2 = { version = "0.1.161", optional = true, features = ["sampler"] }
 encoding_rs = { version = "0.8", optional = true }

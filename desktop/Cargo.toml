@@ -3,7 +3,7 @@ name = "speaking-partner-desktop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Desktop app for the offline AI speaking partner (CLI-first; GUI follows)"
+description = "Desktop app for the offline AI speaking partner (GUI + CLI)"
 
 [dependencies]
 speaking-partner-core = { path = "../core" }
