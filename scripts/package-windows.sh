@@ -77,6 +77,8 @@ cp "$WSDK/Lib/libvulkan-1.a" "$WSDK/Lib/vulkan-1.lib"
 # THREAD_POWER_THROTTLING_* symbols when _WIN32_WINNT >= 0x0A00.
 # The cmake crate overrides CMAKE_C_FLAGS on the command line, so
 # setting it in the toolchain file is ignored; patch the source.
+# Cargo extracts the crate on first build, so fetch first.
+cargo fetch -p speaking-partner-desktop 2>/dev/null || true
 for f in "$HOME"/.cargo/registry/src/*/llama-cpp-sys-2-*/llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c; do
   [ -f "$f" ] || continue
   grep -q '_WIN32_WINNT 0x0A00' "$f" || sed -i '1i#define _WIN32_WINNT 0x0A00' "$f"
