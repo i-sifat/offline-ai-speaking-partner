@@ -88,6 +88,12 @@ list(APPEND CMAKE_PREFIX_PATH "$SPIRV_CMAKE_DIR")
 set(Vulkan_LIBRARY "$WSDK/Lib/vulkan-1.lib" CACHE FILEPATH "" FORCE)
 set(Vulkan_INCLUDE_DIR "$WSDK/Include" CACHE PATH "" FORCE)
 set(Vulkan_GLSLC_EXECUTABLE "$WSDK/Bin/glslc" CACHE FILEPATH "" FORCE)
+# MinGW-w64 headers only declare the Windows 10 power-throttling APIs
+# (THREAD_POWER_THROTTLING_STATE) when _WIN32_WINNT is >= 0x0A00;
+# ggml-cpu.c guards that block with >= 0x0602, so without this the
+# cross build fails to compile. Windows 10/11 is the floor anyway.
+set(CMAKE_C_FLAGS_INIT "-D_WIN32_WINNT=0x0A00")
+set(CMAKE_CXX_FLAGS_INIT "-D_WIN32_WINNT=0x0A00")
 EOF
 
 # --- 3. audio.cpp Windows runtime (audiocpp.dll + ggml dlls) -----
