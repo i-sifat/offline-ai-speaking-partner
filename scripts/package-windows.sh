@@ -50,6 +50,19 @@ for t in gcc g++ c++ ld as ar ranlib strip objcopy nm dlltool windres addr2line;
   ln -sfn "$MINGW_USR_BIN/x86_64-w64-mingw32-$t" "$CROSS_BIN/x86_64-w64-mingw32-$t"
 done
 
+# --- 1b. compiler wrapper that adds the Windows 10 define ----------
+# ggml-cpu.c guards the power-throttling block behind
+# _WIN32_WINNT >= 0x0602 but MinGW only declares the needed
+# THREAD_POWER_THROTTLING_* symbols when _WIN32_WINNT >= 0x0A00.
+# cmake overrides CMAKE_C_FLAGS on the command line so toolchain
+# file settings are ignored; a wrapper is the only reliable channel.
+mkdir -p /tmp/opencode/mingw-wrap
+cat > /tmp/opencode/mingw-wrap/x86_64-w64-mingw32-gcc <<'WRAP'
+#!/bin/sh
+exec /tmp/opencode/mingw-bin/x86_64-w64-mingw32-gcc -D_WIN32_WINNT=0x0A00 "$@"
+WRAP
+chmod +x /tmp/opencode/mingw-wrap/x86_64-w64-mingw32-gcc
+
 # --- 2. fake Windows Vulkan SDK (headers + dlltool import lib) ---
 # The llama build script wants $VULKAN_SDK/Lib with a vulkan-1 import
 # library. We synthesize it: Linux SDK headers + SPIRV headers, the
@@ -72,18 +85,6 @@ PATH="$CROSS_BIN:$MINGW_USR_BIN:/usr/bin:/bin" x86_64-w64-mingw32-dlltool \
   -d "$WSDK/Lib/vulkan-1.def" -l "$WSDK/Lib/libvulkan-1.a" -D vulkan-1.dll
 cp "$WSDK/Lib/libvulkan-1.a" "$WSDK/Lib/vulkan-1.lib"
 
-# ggml-cpu.c guards the Windows 10 power-throttling API behind
-# _WIN32_WINNT >= 0x0602, but MinGW-w64 only declares the
-# THREAD_POWER_THROTTLING_* symbols when _WIN32_WINNT >= 0x0A00.
-# The cmake crate overrides CMAKE_C_FLAGS on the command line, so
-# setting it in the toolchain file is ignored; inject the define
-# through a compiler wrapper instead.
-mkdir -p /tmp/opencode/mingw-wrap
-cat > /tmp/opencode/mingw-wrap/x86_64-w64-mingw32-gcc <<'WRAP'
-#!/bin/sh
-exec /tmp/opencode/mingw-bin/x86_64-w64-mingw32-gcc -D_WIN32_WINNT=0x0A00 "$@"
-WRAP
-chmod +x /tmp/opencode/mingw-wrap/x86_64-w64-mingw32-gcc
 # keep the cross-bin on PATH ahead of /usr/bin
 export PATH="/tmp/opencode/mingw-wrap:$PATH"
 
@@ -92,7 +93,7 @@ export PATH="/tmp/opencode/mingw-wrap:$PATH"
 cat > "$WSDK/TC/cross.cmake" <<EOF
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR AMD64)
-set(CMAKE_C_COMPILER $CROSS_BIN/x86_64-w64-mingw32-gcc)
+set(CMAKE_C_COMPILER /tmp/opencode/mingw-wrap/x86_64-w64-mingw32-gcc)
 set(CMAKE_CXX_COMPILER $CROSS_BIN/x86_64-w64-mingw32-g++)
 set(CMAKE_RC_COMPILER $CROSS_BIN/x86_64-w64-mingw32-windres)
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
