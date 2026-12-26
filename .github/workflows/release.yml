@@ -117,6 +117,7 @@ jobs:
           Release: 1%{?dist}
           Summary: Offline AI English speaking partner
           License: Apache-2.0
+          Source0: speaking-partner-%{version}.tar.gz
           BuildArch: x86_64
           %description
           Fully offline conversational English practice partner. Models
