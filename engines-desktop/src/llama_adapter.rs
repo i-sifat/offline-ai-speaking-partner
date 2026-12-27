@@ -295,7 +295,7 @@ impl LlmEngine for LlamaCppEngine {
         let suffix = &prompt_tokens[feed_from..];
         // batch capacity must fit the whole suffix: a fixed 512
         // made any prompt over 512 fresh tokens fail outright
-        let mut batch = llama_cpp_2::llama_batch::LlamaBatch::new(suffix.len().max(1) as i32, 1);
+        let mut batch = llama_cpp_2::llama_batch::LlamaBatch::new(suffix.len().max(1), 1);
         if !suffix.is_empty() {
             let last_index = (suffix.len() - 1) as i32;
             for (i, token) in suffix.iter().enumerate() {
