@@ -40,7 +40,7 @@ use std::time::Instant;
 type Ctx<'a> = llama_cpp_2::context::LlamaContext<'a>;
 
 pub struct LlamaCppEngine {
-    backend: Option<llama_cpp_2::llama_backend::LlamaBackend>,
+    backend: Option<&'static llama_cpp_2::llama_backend::LlamaBackend>,
     model: Option<llama_cpp_2::model::LlamaModel>,
     ctx: Option<Ctx<'static>>,
     fed_prompt_tokens: Vec<llama_cpp_2::token::LlamaToken>,
@@ -54,6 +54,25 @@ pub struct LlamaCppEngine {
     seed: u32,
     turn_counter: u32,
     use_chat_template: bool,
+}
+
+
+/// The llama backend can only be initialized once per process
+/// (a second `LlamaBackend::init` fails with
+/// `BackendAlreadyInitialized`), but the GUI rebuilds the engine
+/// on every Talk press. Keep one process-wide backend for life.
+fn global_backend() -> EngineResult<&'static llama_cpp_2::llama_backend::LlamaBackend> {
+    use std::sync::OnceLock;
+    static BACKEND: OnceLock<llama_cpp_2::llama_backend::LlamaBackend> = OnceLock::new();
+    if let Some(b) = BACKEND.get() {
+        return Ok(b);
+    }
+    let b = llama_cpp_2::llama_backend::LlamaBackend::init()
+        .map_err(|e| EngineError::new(format!("llama backend init: {e:?}")))?;
+    match BACKEND.set(b) {
+        Ok(()) => Ok(BACKEND.get().expect("backend just set")),
+        Err(_) => Ok(BACKEND.get().expect("backend set by racing thread")),
+    }
 }
 
 impl LlamaCppEngine {
@@ -87,8 +106,7 @@ impl LlamaCppEngine {
         if std::env::var_os("RADV_PERFTEST").is_none() {
             std::env::set_var("RADV_PERFTEST", "nogttspill");
         }
-        let backend = llama_cpp_2::llama_backend::LlamaBackend::init()
-            .map_err(|e| EngineError::new(format!("llama backend init: {e:?}")))?;
+        let backend = global_backend()?;
         #[allow(unused_mut)]
         let mut model_params = llama_cpp_2::model::params::LlamaModelParams::default();
         if gpu_layers > 0 {
