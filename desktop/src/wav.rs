@@ -52,6 +52,12 @@ pub fn read_wav(path: &Path) -> Result<WavData, String> {
         pos = body_start + chunk_len + (chunk_len % 2);
     }
     let data = data.ok_or_else(|| malformed("no data chunk"))?;
+    if sample_rate == 0 || !(8_000..=192_000).contains(&sample_rate) {
+        return Err(malformed(&format!("bad sample rate {sample_rate}")));
+    }
+    if !(1..=8).contains(&channels) {
+        return Err(malformed(&format!("bad channel count {channels}")));
+    }
     if bits != 16 {
         return Err(malformed("only 16-bit PCM is supported"));
     }
@@ -75,6 +81,9 @@ pub fn read_wav(path: &Path) -> Result<WavData, String> {
 /// Linear-interpolation resample (adequate for speech at these rates;
 /// the shipped capture path resamples at the device edge).
 pub fn resample(samples: &[f32], from_rate: u32, to_rate: u32) -> Vec<f32> {
+    if from_rate == 0 || to_rate == 0 {
+        return Vec::new();
+    }
     if from_rate == to_rate || samples.is_empty() {
         return samples.to_vec();
     }
@@ -113,4 +122,40 @@ pub fn write_wav_pcm16(path: &Path, samples: &[f32], sample_rate: u32) -> Result
         out.extend_from_slice(&v.to_le_bytes());
     }
     fs::write(path, out).map_err(|e| format!("write {}: {e}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wav_bytes(rate: u32, channels: u16) -> Vec<u8> {
+        let mut b = Vec::new();
+        b.extend_from_slice(b"RIFF");
+        b.extend_from_slice(&36u32.to_le_bytes());
+        b.extend_from_slice(b"WAVEfmt ");
+        b.extend_from_slice(&16u32.to_le_bytes());
+        b.extend_from_slice(&1u16.to_le_bytes());
+        b.extend_from_slice(&channels.to_le_bytes());
+        b.extend_from_slice(&rate.to_le_bytes());
+        b.extend_from_slice(&(rate * 2 * channels as u32).to_le_bytes());
+        b.extend_from_slice(&(2 * channels).to_le_bytes());
+        b.extend_from_slice(&16u16.to_le_bytes());
+        b.extend_from_slice(b"data");
+        b.extend_from_slice(&0u32.to_le_bytes());
+        b
+    }
+
+    #[test]
+    fn zero_sample_rate_is_rejected_not_panicked() {
+        let dir = std::env::temp_dir().join("sp-test-zero-rate.wav");
+        std::fs::write(&dir, wav_bytes(0, 1)).unwrap();
+        assert!(read_wav(&dir).is_err());
+        let _ = std::fs::remove_file(&dir);
+    }
+
+    #[test]
+    fn resample_with_zero_rate_is_empty() {
+        assert!(resample(&[0.1, 0.2], 0, 16_000).is_empty());
+        assert!(resample(&[0.1, 0.2], 16_000, 0).is_empty());
+    }
 }
