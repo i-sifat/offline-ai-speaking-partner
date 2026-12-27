@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="orb" cx="38%" cy="32%" r="80%">
+      <stop offset="0%" stop-color="#7c5cf6"/>
+      <stop offset="55%" stop-color="#4767fa"/>
+      <stop offset="100%" stop-color="#3eb7f5"/>
+    </radialGradient>
+  </defs>
+  <circle cx="256" cy="256" r="228" fill="url(#orb)"/>
+  <circle cx="256" cy="256" r="136" fill="#ffffff"/>
+  <circle cx="256" cy="256" r="106" fill="#eef2ff"/>
+  <g fill="#4767f5">
+    <rect x="178" y="224" width="20" height="64" rx="10"/>
+    <rect x="214" y="192" width="20" height="128" rx="10"/>
+    <rect x="250" y="168" width="20" height="176" rx="10"/>
+    <rect x="286" y="192" width="20" height="128" rx="10"/>
+    <rect x="322" y="224" width="20" height="64" rx="10"/>
+  </g>
+</svg>

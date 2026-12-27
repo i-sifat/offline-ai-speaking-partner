@@ -57,9 +57,30 @@ done
 # cmake overrides CMAKE_C_FLAGS on the command line so toolchain
 # file settings are ignored; a wrapper is the only reliable channel.
 mkdir -p /tmp/opencode/mingw-wrap
+# Some MinGW-w64 headers (Ubuntu 24.04) lack THREAD_POWER_THROTTLING_STATE
+# even with _WIN32_WINNT=0x0A00, so declare it for ggml-cpu.c only.
+cat > /tmp/opencode/mingw-wrap/ggml_shim.h <<'SHIM'
+#include <windows.h>
+#ifndef THREAD_POWER_THROTTLING_CURRENT_VERSION
+#define THREAD_POWER_THROTTLING_CURRENT_VERSION 1
+#define THREAD_POWER_THROTTLING_EXECUTION_SPEED 0x1
+typedef struct _THREAD_POWER_THROTTLING_STATE {
+    ULONG Version;
+    ULONG ControlMask;
+    ULONG StateMask;
+} THREAD_POWER_THROTTLING_STATE;
+#endif
+SHIM
 cat > /tmp/opencode/mingw-wrap/x86_64-w64-mingw32-gcc <<'WRAP'
 #!/bin/sh
-exec /tmp/opencode/mingw-bin/x86_64-w64-mingw32-gcc -D_WIN32_WINNT=0x0A00 "$@"
+real=/tmp/opencode/mingw-bin/x86_64-w64-mingw32-gcc
+for a in "$@"; do
+  case "$a" in
+    *ggml-cpu/ggml-cpu.c)
+      exec "$real" -D_WIN32_WINNT=0x0A00 -include /tmp/opencode/mingw-wrap/ggml_shim.h "$@" ;;
+  esac
+done
+exec "$real" -D_WIN32_WINNT=0x0A00 "$@"
 WRAP
 chmod +x /tmp/opencode/mingw-wrap/x86_64-w64-mingw32-gcc
 
@@ -116,8 +137,9 @@ EOF
 ADIR="$ROOT/spikes/tools/win-audiocpp"
 if [ ! -f "$ADIR/pkg/libs/audiocpp.dll" ]; then
   mkdir -p "$ADIR"
-  curl -sL -o "$ADIR/lib.zip" \
+  curl -fsSL -o "$ADIR/lib.zip" \
     "https://github.com/0xShug0/audio.cpp/releases/download/${SDK_TAG}/audio-${SDK_TAG}-lib-windows-x64-vulkan-portable.zip"
+  echo "dc7f26aae76fb0bb75e70c136e607ad21b472e71d5abb80aa5266b2ce05d8935  $ADIR/lib.zip" | sha256sum -c -
   python3 -c "import zipfile; zipfile.ZipFile('$ADIR/lib.zip').extractall('$ADIR/pkg')"
 fi
 

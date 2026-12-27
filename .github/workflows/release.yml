@@ -54,7 +54,8 @@ jobs:
       - name: Fetch audio.cpp Linux runtime
         run: |
           mkdir -p audiocpp-pkg && cd audiocpp-pkg
-          curl -sL -o pkg.tar.gz "https://github.com/0xShug0/audio.cpp/releases/download/${AUDIOCPP_VER}/audio-${AUDIOCPP_VER}-lib-ubuntu-x64-vulkan-portable.tar.gz"
+          curl -fsSL -o pkg.tar.gz "https://github.com/0xShug0/audio.cpp/releases/download/${AUDIOCPP_VER}/audio-${AUDIOCPP_VER}-lib-ubuntu-x64-vulkan-portable.tar.gz"
+          echo "1328cff31bbf6ffa7caaa87e325f818bb172c01236f87769d874efe4fae2b0e7  pkg.tar.gz" | sha256sum -c -
           tar -xzf pkg.tar.gz
           find . -name 'libaudiocpp.so*' | head
       - name: Assemble package
@@ -62,7 +63,9 @@ jobs:
           VER=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
           PKG="speaking-partner-${VER}-linux-x86_64"
           OUT="dist/$PKG"
-          mkdir -p "$OUT/lib" "$OUT/models" "$OUT/LICENSES"
+          mkdir -p "$OUT/lib" "$OUT/models" "$OUT/LICENSES" "$OUT/share/applications" "$OUT/share/icons/hicolor/256x256/apps"
+          cp assets/speaking-partner.desktop "$OUT/share/applications/"
+          cp assets/speaking-partner.png "$OUT/share/icons/hicolor/256x256/apps/"
           cp target/release/speaking-partner-desktop "$OUT/"
           find audiocpp-pkg -name 'libaudiocpp.so*' -exec cp -P {} "$OUT/lib/" \;
           find audiocpp-pkg -name 'libggml*.so*' -exec cp -P {} "$OUT/lib/" \;
@@ -87,13 +90,16 @@ jobs:
           SRC="dist/$PKG"
           STAGE="dist/stage"
           rm -rf "$STAGE" dist/debroot
-          mkdir -p "$STAGE/usr/bin" "$STAGE/usr/lib/speaking-partner" "$STAGE/usr/share/speaking-partner/models" "$STAGE/usr/share/doc/speaking-partner"
+          mkdir -p "$STAGE/usr/bin" "$STAGE/usr/lib/speaking-partner" "$STAGE/usr/share/speaking-partner/models" "$STAGE/usr/share/doc/speaking-partner" "$STAGE/usr/share/applications" "$STAGE/usr/share/icons/hicolor/256x256/apps"
           cp "$SRC/speaking-partner-desktop" "$STAGE/usr/bin/"
           patchelf --set-rpath '$ORIGIN/../lib/speaking-partner' "$STAGE/usr/bin/speaking-partner-desktop"
           cp -P "$SRC"/lib/* "$STAGE/usr/lib/speaking-partner/"
           cp "$SRC/models/README-models.txt" "$STAGE/usr/share/speaking-partner/models/"
           cp "$SRC/README.md" "$STAGE/usr/share/doc/speaking-partner/" 2>/dev/null || true
           cp -r "$SRC/LICENSES" "$STAGE/usr/share/doc/speaking-partner/"
+          # launcher entry so the app shows up in GNOME/KDE menus
+          cp assets/speaking-partner.png "$STAGE/usr/share/icons/hicolor/256x256/apps/speaking-partner.png"
+          cp assets/speaking-partner.desktop "$STAGE/usr/share/applications/speaking-partner.desktop"
           cp -r "$STAGE" dist/debroot
           mkdir -p dist/debroot/DEBIAN
           {
@@ -135,6 +141,8 @@ jobs:
           /usr/lib/speaking-partner/
           /usr/share/speaking-partner/
           /usr/share/doc/speaking-partner/
+          /usr/share/applications/speaking-partner.desktop
+          /usr/share/icons/hicolor/256x256/apps/speaking-partner.png
           %changelog
           * $(date +'%a %b %d %Y') i-sifat <isifat011@gmail.com> - $VER-1
           - initial package

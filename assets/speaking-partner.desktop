@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Speaking Partner
+Comment=Offline AI English speaking partner
+GenericName=Speaking Partner
+Exec=speaking-partner-desktop gui
+Icon=speaking-partner
+Terminal=false
+Type=Application
+Categories=Education;
+Keywords=speak;english;conversation;voice;
+StartupNotify=true
