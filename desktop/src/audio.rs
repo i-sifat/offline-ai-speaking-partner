@@ -269,12 +269,23 @@ impl MicCapture {
     /// or `max_secs` elapses. Returns 16 kHz mono samples (may be
     /// empty on timeout with no speech).
     pub fn next_turn(&mut self, max_secs: u32) -> Vec<f32> {
+        let never = AtomicBool::new(false);
+        self.next_turn_until(max_secs, &never)
+    }
+
+    /// Like `next_turn`, but returns an empty segment as soon as
+    /// `stop` is set (GUI Stop button) instead of keeping the mic
+    /// capturing and later processing that audio.
+    pub fn next_turn_until(&mut self, max_secs: u32, stop: &AtomicBool) -> Vec<f32> {
         let frame = 320usize; // 20 ms @ 16 kHz
         let mut segment: Vec<f32> = Vec::new();
         let mut speech_seen = false;
         let mut silence_ms: u32 = 0;
         let mut total_ms: u32 = 0;
         loop {
+            if stop.load(Ordering::SeqCst) {
+                return Vec::new();
+            }
             match self.rx.recv_timeout(Duration::from_millis(200)) {
                 Ok(chunk) => {
                     self.buffer.extend_from_slice(&chunk);

@@ -173,6 +173,7 @@ impl AppState {
     }
 
     fn apply_events(&mut self, events: Vec<SessionEvent>) {
+        let mut saw_error = false;
         for event in events {
             match event {
                 SessionEvent::FinalTranscript { text } => {
@@ -193,13 +194,19 @@ impl AppState {
                     self.transcript.push(Line::Note(message));
                 }
                 SessionEvent::Error { message, .. } => {
-                    self.status = Status::Error(message);
+                    // visible, not overwritten below by the idle swap
+                    self.status = Status::Error(message.clone());
+                    self.transcript.push(Line::Note(format!("Error: {message}")));
+                    saw_error = true;
                 }
                 _ => {}
             }
         }
         self.cap_transcript();
         self.pending_turn = false;
+        if saw_error {
+            return;
+        }
         self.status = if self.mic_on {
             Status::Listening
         } else {
@@ -216,7 +223,8 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
             Ok(WorkerCmd::Build(opts, interrupt, playing)) => {
                 current_interrupt = Some(interrupt.clone());
                 match build_manager(&opts, Some((interrupt, playing, false))) {
-                    Ok((m, _cap, _sr, _p, _v)) => {
+                    Ok((mut m, _cap, _sr, _p, _v)) => {
+                        let _ = m.start_session();
                         manager = Some(m);
                         let _ = event_tx.send(UiEvent::Ready);
                     }
@@ -228,6 +236,9 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
             Ok(WorkerCmd::Audio(samples)) => {
                 if let Some(mgr) = manager.as_mut() {
                     let flag = current_interrupt.clone();
+                    if let Some(f) = &flag {
+                        f.store(false, Ordering::SeqCst);
+                    }
                     let events = mgr.process_turn(&samples, &move || {
                         flag.as_ref().map(|f| f.load(Ordering::SeqCst)).unwrap_or(false)
                     });
@@ -330,6 +341,7 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                 state.mic_flag.store(false, Ordering::SeqCst);
                 state.status = Status::Idle;
             } else {
+                state.mic_flag = Arc::new(AtomicBool::new(true));
                 state.mic_on = true;
                 state.status = Status::Loading;
                 state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
@@ -404,7 +416,7 @@ fn start_mic_thread(state: &mut AppState) {
             }
         };
         while mic_flag.load(Ordering::SeqCst) {
-            let segment = cap.next_turn(30);
+            let segment = cap.next_turn_until(30, &mic_flag);
             if segment.is_empty() {
                 continue;
             }
