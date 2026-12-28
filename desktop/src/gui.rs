@@ -20,7 +20,7 @@ use iced::widget::canvas::{Canvas, Frame, Geometry, Path, Program};
 use iced::widget::{button, checkbox, column, container, pick_list, row, scrollable, slider, text, Space};
 use iced::{mouse, Color, Rectangle, Renderer, Theme};
 use iced::{Element, Length, Subscription, Task};
-use speaking_partner_core::config::AccentProfile;
+use speaking_partner_core::config::{AccentProfile, ConversationMode};
 use speaking_partner_core::conversation::ConversationManager;
 use speaking_partner_core::events::SessionEvent;
 use speaking_partner_core::models::{tts_profiles, TtsProfile};
@@ -48,6 +48,42 @@ fn now_label() -> String {
     chrono::Local::now().format("%I:%M %p").to_string()
 }
 
+const MODE_LABELS: [&str; 3] = [
+    "Free Conversation",
+    "Language Practice",
+    "Interview Practice",
+];
+
+fn mode_from_idx(idx: usize) -> ConversationMode {
+    match idx {
+        1 => ConversationMode::LanguagePractice,
+        2 => ConversationMode::Interview,
+        _ => ConversationMode::Free,
+    }
+}
+
+fn downloads_dir() -> PathBuf {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("Downloads")
+}
+
+/// Saved conversation exports (newest first by filename).
+fn scan_history() -> Vec<String> {
+    let dir = downloads_dir();
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .map(|rd| {
+            rd.filter_map(|e| e.ok())
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| n.starts_with("speaking-partner-transcript"))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort_by(|a, b| b.cmp(a));
+    names
+}
+
 fn device_labels(default_label: &str, names: &[String]) -> Vec<String> {
     let mut labels = vec![default_label.to_string()];
     for n in names {
@@ -70,6 +106,7 @@ enum WorkerCmd {
     Preview(EngineOptions, Arc<AtomicBool>, Arc<AtomicBool>),
     /// Mic thread stopped itself (auto-listen off): sync the UI.
     MicStopped,
+    SetMode(ConversationMode),
     /// Download the minimal model set into the given root.
     Download(std::path::PathBuf),
 }
@@ -120,6 +157,10 @@ pub struct AppState {
     auto_listen_flag: Arc<AtomicBool>,
     confirm_clear: bool,
     previewing: bool,
+    mode_idx: usize,
+    /// Words from gentle corrections, deduped (vocabulary list).
+    vocab: Vec<String>,
+    history_files: Vec<String>,
 }
 
 impl Default for AppState {
@@ -170,6 +211,9 @@ impl Default for AppState {
             auto_listen_flag: Arc::new(AtomicBool::new(true)),
             confirm_clear: false,
             previewing: false,
+            mode_idx: 0,
+            vocab: Vec::new(),
+            history_files: scan_history(),
         }
     }
 }
@@ -226,6 +270,12 @@ impl AppState {
                     self.transcript.push(Line::Partner(text, now_label()));
                 }
                 SessionEvent::CorrectionSuggested { correction } => {
+                    if !self.vocab.iter().any(|w| w == &correction.word) {
+                        self.vocab.push(correction.word.clone());
+                        if self.vocab.len() > 50 {
+                            self.vocab.remove(0);
+                        }
+                    }
                     self.transcript.push(Line::Correction(format!(
                         "{} — /{}/ not /{}/",
                         correction.word,
@@ -331,6 +381,11 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                 };
                 let _ = event_tx.send(UiEvent::PreviewDone(result));
             }
+            Ok(WorkerCmd::SetMode(mode)) => {
+                if let Some(mgr) = manager.as_mut() {
+                    mgr.set_mode(mode);
+                }
+            }
             Ok(WorkerCmd::MicStopped) => {
                 let _ = event_tx.send(UiEvent::MicStopped);
             }
@@ -359,6 +414,9 @@ enum Message {
     ExportTranscript,
     ClearTranscript,
     AutoListenChanged(bool),
+    ModeChosen(String),
+    LoadHistory(String),
+    EscapePressed,
     Poll,
 }
 
@@ -393,6 +451,9 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                 match ev {
                     UiEvent::Ready => {
                         state.engine_built = true;
+                        if state.mode_idx != 0 {
+                            state.send(WorkerCmd::SetMode(mode_from_idx(state.mode_idx)));
+                        }
                         state.engine_dirty = false;
                         state.status = if state.mic_on {
                             Status::Listening
@@ -493,6 +554,78 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             }
             Task::none()
         }
+        Message::ModeChosen(label) => {
+            if let Some(idx) = MODE_LABELS.iter().position(|l| *l == label) {
+                state.mode_idx = idx;
+                state.send(WorkerCmd::SetMode(mode_from_idx(idx)));
+            }
+            Task::none()
+        }
+        Message::LoadHistory(name) => {
+            let path = downloads_dir().join(&name);
+            match std::fs::read_to_string(&path) {
+                Ok(text) => {
+                    let mut loaded: Vec<Line> = Vec::new();
+                    for raw in text.lines() {
+                        let line = raw.trim_end();
+                        if line.is_empty() || line.starts_with('#') {
+                            continue;
+                        }
+                        if let Some(rest) = line.strip_prefix("You (") {
+                            if let Some((time, spoken)) =
+                                rest.split_once("): ")
+                            {
+                                loaded.push(Line::User(
+                                    spoken.to_string(),
+                                    time.to_string(),
+                                ));
+                                continue;
+                            }
+                        }
+                        if let Some(rest) = line.strip_prefix("AI (") {
+                            if let Some((time, spoken)) =
+                                rest.split_once("): ")
+                            {
+                                loaded.push(Line::Partner(
+                                    spoken.to_string(),
+                                    time.to_string(),
+                                ));
+                                continue;
+                            }
+                        }
+                        if let Some(tip) = line.strip_prefix("Tip: ") {
+                            loaded.push(Line::Correction(tip.to_string()));
+                        } else {
+                            loaded.push(Line::Note(line.to_string()));
+                        }
+                    }
+                    if loaded.is_empty() {
+                        state.transcript.push(Line::Note(format!(
+                            "{name}: no messages found"
+                        )));
+                    } else {
+                        state.transcript = loaded;
+                    }
+                }
+                Err(e) => state
+                    .transcript
+                    .push(Line::Note(format!("Could not open {name}: {e}"))),
+            }
+            state.cap_transcript();
+            Task::none()
+        }
+        Message::EscapePressed => {
+            if state.confirm_clear {
+                state.confirm_clear = false;
+            } else if state.show_settings {
+                state.show_settings = false;
+            } else if state.mic_on {
+                state.mic_on = false;
+                state.mic_flag.store(false, Ordering::SeqCst);
+                state.status = Status::Idle;
+            }
+            Task::none()
+        }
         Message::InputChosen(label) => {
             let labels = device_labels("Default Microphone", &state.input_names);
             if let Some(idx) = labels.iter().position(|l| l == &label) {
@@ -539,7 +672,19 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::ExportTranscript => {
-            let mut out = String::from("# Speaking Partner conversation\n\n");
+            let turns = state
+                .transcript
+                .iter()
+                .filter(|l| matches!(l, Line::User(..)))
+                .count();
+            let tips = state
+                .transcript
+                .iter()
+                .filter(|l| matches!(l, Line::Correction(..)))
+                .count();
+            let mut out = format!(
+                "# Speaking Partner conversation\n\n{turns} turns, {tips} tips\n\n"
+            );
             for line in &state.transcript {
                 match line {
                     Line::User(t, time) => out.push_str(&format!("You ({time}): {t}\n")),
@@ -553,7 +698,8 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                 .unwrap_or_else(|| std::path::PathBuf::from("."));
             let dir = home.join("Downloads");
             let _ = std::fs::create_dir_all(&dir);
-            let path = dir.join("speaking-partner-transcript.txt");
+            let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+            let path = dir.join(format!("speaking-partner-transcript-{stamp}.txt"));
             match std::fs::write(&path, out) {
                 Ok(()) => state
                     .transcript
@@ -562,6 +708,7 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                     .transcript
                     .push(Line::Note(format!("Export failed: {e}"))),
             }
+            state.history_files = scan_history();
             state.cap_transcript();
             Task::none()
         }
@@ -639,6 +786,29 @@ fn start_mic_thread(state: &mut AppState) {
     });
 }
 
+fn key_map(
+    event: iced::Event,
+    _status: iced::event::Status,
+    _id: iced::window::Id,
+) -> Option<Message> {
+    if let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+        key,
+        modifiers,
+        ..
+    }) = event
+    {
+        if key == iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape) {
+            return Some(Message::EscapePressed);
+        }
+        if modifiers.control()
+            && key == iced::keyboard::Key::Character(",".into())
+        {
+            return Some(Message::ToggleSettings);
+        }
+    }
+    None
+}
+
 fn subscription(state: &AppState) -> Subscription<Message> {
     // Low-power polling: 100 ms while a conversation/download is
     // active (orb animation + progress), 500 ms when idle so the
@@ -648,7 +818,10 @@ fn subscription(state: &AppState) -> Subscription<Message> {
     } else {
         500
     };
-    iced::time::every(std::time::Duration::from_millis(ms)).map(|_| Message::Poll)
+    Subscription::batch([
+        iced::time::every(std::time::Duration::from_millis(ms)).map(|_| Message::Poll),
+        iced::event::listen_with(key_map),
+    ])
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1144,10 +1317,56 @@ fn view(state: &AppState) -> Element<'_, Message> {
     );
     side.push(heading("Conversation").into());
     side.push(
+        labeled_row(
+            "Mode",
+            pick_list(
+                MODE_LABELS.iter().map(|l| l.to_string()).collect::<Vec<_>>(),
+                Some(MODE_LABELS[state.mode_idx].to_string()),
+                Message::ModeChosen,
+            )
+            .into(),
+        )
+        .into(),
+    );
+    side.push(
         checkbox(state.auto_listen).label("Auto-listen after reply")
             .on_toggle(Message::AutoListenChanged)
             .into(),
     );
+    let turn_count = state
+        .transcript
+        .iter()
+        .filter(|l| matches!(l, Line::User(..)))
+        .count();
+    let tip_count = state
+        .transcript
+        .iter()
+        .filter(|l| matches!(l, Line::Correction(..)))
+        .count();
+    side.push(
+        text(format!("Session: {turn_count} turns · {tip_count} tips"))
+            .size(12)
+            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
+            .into(),
+    );
+    side.push(heading("Vocabulary").into());
+    if state.vocab.is_empty() {
+        side.push(
+            text("Words from gentle corrections will collect here.")
+                .size(12)
+                .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
+                .into(),
+        );
+    } else {
+        for word in state.vocab.iter().rev().take(8) {
+            side.push(
+                text(word.as_str())
+                    .size(13)
+                    .color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2))
+                    .into(),
+            );
+        }
+    }
     side.push(heading("Performance").into());
     side.push(
         labeled_row(
@@ -1229,6 +1448,24 @@ fn view(state: &AppState) -> Element<'_, Message> {
             .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
             .into(),
     );
+    side.push(heading("History").into());
+    if state.history_files.is_empty() {
+        side.push(
+            text("No saved conversations yet — use Export above the transcript.")
+                .size(12)
+                .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
+                .into(),
+        );
+    } else {
+        for name in state.history_files.iter().take(5) {
+            side.push(
+                button(text(name.as_str()).size(12))
+                    .on_press(Message::LoadHistory(name.clone()))
+                    .width(Length::Fill)
+                    .into(),
+            );
+        }
+    }
 
     let sidebar = container(scrollable(column(side).spacing(10).padding(14)).height(Length::Fill))
         .style(|_| surface_style())

@@ -46,9 +46,42 @@ pub enum CorrectionPolicy {
     Strict,
 }
 
+/// What kind of conversation this session is. Changes the
+/// system prompt only; engines and state machine are shared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum ConversationMode {
+    /// Open-ended chat, the default.
+    #[default]
+    Free,
+    /// English practice: simple sentences, brief definitions of
+    /// hard words, one gentle note at a time.
+    LanguagePractice,
+    /// Mock job interview: one question at a time with a
+    /// short follow-up after each answer.
+    Interview,
+}
+
+impl ConversationMode {
+    /// Extra system-prompt instruction for this mode (empty
+    /// for free conversation).
+    pub fn system_prompt_hint(self) -> &'static str {
+        match self {
+            ConversationMode::Free => "",
+            ConversationMode::LanguagePractice => {
+                " This is English practice. Use clear, simple sentences, briefly explain any hard word you use, and keep replies short so the user can answer easily."
+            }
+            ConversationMode::Interview => {
+                " You are running a friendly practice job interview. Ask one question at a time, wait for the answer, then ask a brief follow-up. Keep your feedback short."
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionConfig {
     pub accent: AccentProfile,
+    #[serde(default)]
+    pub mode: ConversationMode,
     pub correction_policy: CorrectionPolicy,
     /// Maximum number of completed turns kept in the LLM context window.
     pub max_context_turns: usize,
@@ -60,6 +93,7 @@ impl Default for SessionConfig {
     fn default() -> Self {
         Self {
             accent: AccentProfile::EnUs,
+            mode: ConversationMode::Free,
             correction_policy: CorrectionPolicy::Gentle,
             max_context_turns: 12,
             // Supertonic sid 6 (user listening-test winner, Dec 2026).
@@ -82,6 +116,21 @@ impl SessionConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn modes_carry_their_own_prompt_hints() {
+        assert!(ConversationMode::Free.system_prompt_hint().is_empty());
+        assert!(ConversationMode::LanguagePractice
+            .system_prompt_hint()
+            .contains("English practice"));
+        assert!(ConversationMode::Interview
+            .system_prompt_hint()
+            .contains("job interview"));
+        assert_eq!(
+            SessionConfig::default().mode,
+            ConversationMode::Free
+        );
+    }
 
     #[test]
     fn british_profile_switches_voice_and_prompt() {
