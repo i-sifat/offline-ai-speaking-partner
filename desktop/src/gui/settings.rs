@@ -191,14 +191,14 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
                             llm_labels.get(state.llm_idx).cloned(),
                             Message::LlmChosen,
                         )
-                        .style(app_pick_style).padding([11, 14])
+                        .style(app_pick_style).padding([10, 12]).text_size(13)
                         .width(Length::Fill)
                         .into(),
                     ),
                     labeled_field(
                         "TTS Model",
                         pick_list(profile_labels, selected_profile, Message::ProfileChosen)
-                            .style(app_pick_style).padding([11, 14])
+                            .style(app_pick_style).padding([10, 12]).text_size(13)
                             .width(Length::Fill)
                             .into(),
                     ),
@@ -217,7 +217,7 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
                     labeled_field(
                         "Voice",
                         pick_list(voice_labels, selected_voice, Message::VoiceChosen)
-                            .style(app_pick_style).padding([11, 14])
+                            .style(app_pick_style).padding([10, 12]).text_size(13)
                             .width(Length::Fill)
                             .into(),
                     ),
@@ -273,7 +273,7 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
                         Some(MODE_LABELS[state.mode_idx].to_string()),
                         Message::ModeChosen,
                     )
-                    .style(app_pick_style).padding([11, 14])
+                    .style(app_pick_style).padding([10, 12]).text_size(13)
                     .width(Length::Fill)
                     .into(),
                 ),
@@ -303,18 +303,13 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
             Some(backend_label(state.backend_idx)),
             Message::BackendChosen,
         )
-        .style(app_pick_style).padding([11, 14])
-        .width(190)
+        .style(app_pick_style)
+        .padding([10, 12])
+        .text_size(13)
+        .width(Length::Fill)
         .into();
         let mut perf_content: Vec<Element<'_, Message>> = vec![
-            row![
-                text("Backend").size(13),
-                Space::new().width(Length::Fill),
-                backend_picker,
-            ]
-            .spacing(8)
-            .align_y(iced::Alignment::Center)
-            .into(),
+            labeled_field("Backend", backend_picker),
             row![
                 text("●").size(10).color(sp_color(SP_GREEN.0, SP_GREEN.1, SP_GREEN.2)),
                 text(format!("RTF {rtf_v} Vulkan · {rtf_c} CPU"))
@@ -353,38 +348,28 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
             input_labels.get(state.input_idx).cloned(),
             Message::InputChosen,
         )
-        .style(app_pick_style).padding([11, 14])
-        .width(190)
+        .style(app_pick_style)
+        .padding([10, 12])
+        .text_size(13)
+        .width(Length::Fill)
         .into();
         let output_picker: Element<'_, Message> = pick_list(
             output_labels.clone(),
             output_labels.get(state.output_idx).cloned(),
             Message::OutputChosen,
         )
-        .style(app_pick_style).padding([11, 14])
-        .width(190)
+        .style(app_pick_style)
+        .padding([10, 12])
+        .text_size(13)
+        .width(Length::Fill)
         .into();
         content.push(section_card(
             I_MIC,
             "Audio",
             "Devices and input settings",
             vec![
-                row![
-                    text("Input Device").size(13),
-                    Space::new().width(Length::Fill),
-                    input_picker,
-                ]
-                .spacing(8)
-                .align_y(iced::Alignment::Center)
-                .into(),
-                row![
-                    text("Output Device").size(13),
-                    Space::new().width(Length::Fill),
-                    output_picker,
-                ]
-                .spacing(8)
-                .align_y(iced::Alignment::Center)
-                .into(),
+                labeled_field("Input Device", input_picker),
+                labeled_field("Output Device", output_picker),
                 row![
                     button(
                         row![
@@ -426,18 +411,21 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
             I_DOWNLOAD,
             "Downloads",
             "Manage models and voices",
-            vec![row![
-                icon_badge(I_CUBE),
-                column![
-                    text("Default voices").size(14).font(semibold()),
-                    text(dl_status).size(12).color(muted),
+            vec![
+                row![
+                    icon_badge(I_CUBE),
+                    column![
+                        text("Default voices").size(14).font(semibold()),
+                        text(dl_status).size(12).color(muted),
+                    ]
+                    .spacing(2),
                 ]
-                .spacing(2),
-                Space::new().width(Length::Fill),
+                .spacing(12)
+                .into(),
                 button(
                     row![
                         icon(I_DOWNLOAD, 15.0, Color::WHITE),
-                        text("Download").size(14).color(Color::WHITE),
+                        text("Download").size(13).color(Color::WHITE),
                     ]
                     .spacing(8),
                 )
@@ -457,11 +445,11 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
                     shadow: iced::Shadow::default(),
                     snap: true,
                 })
-                .on_press(Message::DownloadModels),
-            ]
-            .spacing(12)
-            .align_y(iced::Alignment::Center)
-            .into()],
+                .padding([11, 16])
+                .width(Length::Fill)
+                .on_press(Message::DownloadModels)
+                .into(),
+            ],
         ));
         // ---------- Local processing ----------
         content.push(
@@ -550,7 +538,7 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
                         Some(state.ctx_len.to_string()),
                         Message::CtxLenChosen,
                     )
-                    .style(app_pick_style).padding([11, 14])
+                    .style(app_pick_style).padding([10, 12]).text_size(13)
                     .width(Length::Fill)
                     .into(),
                 ),

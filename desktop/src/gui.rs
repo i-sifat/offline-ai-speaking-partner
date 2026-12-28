@@ -1376,7 +1376,7 @@ impl Program<Message> for OrbProgram {
     ) -> Vec<Geometry> {
         let mut frame = Frame::new(_renderer, bounds.size());
         let center = bounds.center();
-        let base_r = (bounds.width.min(bounds.height) * 0.34).max(10.0);
+        let base_r = (bounds.width.min(bounds.height) * 0.32).max(10.0);
         let t = self.tick as f64;
         let (rgb, pulse, speed): ((f32, f32, f32), f64, f64) = match self.mode {
             OrbMode::Idle => ((0.45, 0.42, 0.85), 0.04 * (0.5 + 0.5 * (t * 0.25).sin()), 0.25),
@@ -1395,7 +1395,7 @@ impl Program<Message> for OrbProgram {
             a: alpha,
         };
         // Outer glow, drifting toward purple at the edge.
-        for (scale, alpha) in [(1.65f32, 0.05f32), (1.35, 0.10), (1.15, 0.16)] {
+        for (scale, alpha) in [(1.42f32, 0.05f32), (1.26, 0.09), (1.12, 0.14)] {
             frame.fill(&Path::circle(center, r * scale), mix(rgb, purple, 0.6, alpha));
         }
         // Gradient body: concentric discs interpolating
@@ -1425,7 +1425,7 @@ impl Program<Message> for OrbProgram {
         } else {
             1.0
         };
-        for (scale, alpha) in [(1.22f32, 0.35f32), (1.38, 0.18)] {
+        for (scale, alpha) in [(1.18f32, 0.35f32), (1.30, 0.18)] {
             frame.stroke(
                 &Path::circle(center, r * scale * ring_grow),
                 iced::widget::canvas::Stroke::default()
@@ -1509,8 +1509,14 @@ fn semibold() -> iced::Font {
 
 /// Human-readable picker labels (never raw engine ids).
 fn profile_label(p: &speaking_partner_core::models::TtsProfile) -> String {
-    // Short display name: "Supertonic 3 (GGUF, Vulkan)" -> "Supertonic 3"
-    p.label.split('(').next().unwrap_or(&p.label).trim().to_string()
+    // Short display name: "Supertonic 3 (GGUF, Vulkan)" -> "Supertonic 3".
+    // Truncated so the pick_list menu never runs off-window.
+    let short = p.label.split('(').next().unwrap_or(&p.label).trim();
+    if short.chars().count() > 22 {
+        format!("{}…", short.chars().take(21).collect::<String>())
+    } else {
+        short.to_string()
+    }
 }
 
 /// Catalog LLM files the picker offers (downloaded ones found on
@@ -1558,6 +1564,9 @@ fn scan_llms(root: &std::path::Path) -> Vec<String> {
                 let lower = name.to_lowercase();
                 if lower.ends_with(".gguf")
                     && (lower.contains("gemma") || lower.contains("qwen") || lower.contains("llama"))
+                    && !lower.contains("tts")
+                    && !lower.contains("mtp")
+                    && !lower.starts_with("mmproj")
                     && !found.contains(&name)
                 {
                     found.push(name);
@@ -1639,6 +1648,32 @@ fn status_texts(state: &AppState) -> (String, String, Color) {
     }
 }
 
+fn user_card_style(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(iced::Background::Color(Color::from_rgba8(
+            SP_BLUE.0, SP_BLUE.1, SP_BLUE.2, 0.10,
+        ))),
+        border: iced::Border::default()
+            .rounded(16)
+            .color(Color::from_rgba8(SP_BLUE.0, SP_BLUE.1, SP_BLUE.2, 0.35))
+            .width(1),
+        ..container::Style::default()
+    }
+}
+
+fn ai_card_style(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(iced::Background::Color(Color::from_rgba8(
+            SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2, 0.12,
+        ))),
+        border: iced::Border::default()
+            .rounded(16)
+            .color(Color::from_rgba8(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2, 0.35))
+            .width(1),
+        ..container::Style::default()
+    }
+}
+
 fn view(state: &AppState) -> Element<'_, Message> {
     let profile = state.current_profile();
     let (mode, level) = orb_mode(state);
@@ -1703,72 +1738,122 @@ fn view(state: &AppState) -> Element<'_, Message> {
     let mut lines: Vec<Element<'_, Message>> = Vec::new();
     if state.transcript.is_empty() {
         lines.push(
-            text("Your conversation will appear here.\nCorrections will appear quietly under the reply.")
+            text("Your conversation will appear here.")
                 .size(14)
                 .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
                 .into(),
         );
     }
-    for line in &state.transcript {
-        match line {
-            Line::User(t, time) => lines.push(
-                container(
-                    row![
-                        avatar("Y", SP_BLUE),
-                        column![
-                            row![
-                                text("You").size(12).font(semibold()).color(sp_color(SP_BLUE.0, SP_BLUE.1, SP_BLUE.2)),
-                                text(time.clone())
-                                    .size(12)
-                                    .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+    let mut idx = 0usize;
+    while idx < state.transcript.len() {
+        match &state.transcript[idx] {
+            Line::User(t, time) => {
+                lines.push(
+                    container(
+                        row![
+                            avatar("Y", SP_BLUE),
+                            column![
+                                row![
+                                    text("You").size(12).font(semibold()).color(sp_color(SP_BLUE.0, SP_BLUE.1, SP_BLUE.2)),
+                                    text(time.clone())
+                                        .size(12)
+                                        .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                                ]
+                                .spacing(8),
+                                text(t).size(15),
                             ]
-                            .spacing(8),
-                            text(t).size(15),
+                            .spacing(SP_XS),
                         ]
-                        .spacing(SP_XS),
-                    ]
-                    .spacing(12),
-                )
-                .padding(12)
-                .style(|_| card_style())
-                .width(Length::Fill)
-                .into(),
-            ),
-            Line::Partner(t, time) => lines.push(
-                container(
-                    row![
-                        avatar("AI", SP_PURPLE),
-                        column![
+                        .spacing(12),
+                    )
+                    .padding(12)
+                    .style(user_card_style)
+                    .width(Length::Fill)
+                    .into(),
+                );
+                idx += 1;
+                // The AI card right below its user turn.
+                if let Some(Line::Partner(at, atime)) = state.transcript.get(idx) {
+                    let mut ai_col = vec![
+                        row![
+                            text("AI").size(12).font(semibold()).color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)),
+                            text(atime.clone())
+                                .size(12)
+                                .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                        ]
+                        .spacing(8)
+                        .into(),
+                        text(at).size(15).into(),
+                    ];
+                    idx += 1;
+                    if let Some(Line::Correction(tip)) = state.transcript.get(idx) {
+                        ai_col.push(
+                            text(format!("Tip: {tip}"))
+                                .size(12)
+                                .color(sp_color(SP_GREEN.0, SP_GREEN.1, SP_GREEN.2))
+                                .into(),
+                        );
+                        idx += 1;
+                    }
+                    lines.push(
+                        container(
                             row![
-                                text("AI").size(12).font(semibold()).color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)),
-                                text(time.clone())
-                                    .size(12)
-                                    .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                                avatar("AI", SP_PURPLE),
+                                column(ai_col).spacing(SP_XS),
                             ]
-                            .spacing(8),
-                            text(t).size(15),
+                            .spacing(12),
+                        )
+                        .padding(12)
+                        .style(ai_card_style)
+                        .width(Length::Fill)
+                        .into(),
+                    );
+                }
+            }
+            Line::Partner(t, time) => {
+                lines.push(
+                    container(
+                        row![
+                            avatar("AI", SP_PURPLE),
+                            column![
+                                row![
+                                    text("AI").size(12).font(semibold()).color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)),
+                                    text(time.clone())
+                                        .size(12)
+                                        .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                                ]
+                                .spacing(8),
+                                text(t).size(15),
+                            ]
+                            .spacing(SP_XS),
                         ]
-                        .spacing(SP_XS),
-                    ]
-                    .spacing(12),
-                )
-                .padding(12)
-                .style(|_| card_style())
-                .width(Length::Fill)
-                .into(),
-            ),
-            Line::Correction(t) => lines.push(
-                text(format!("Tip: {t}"))
-                    .size(12)
-                    .color(sp_color(SP_GREEN.0, SP_GREEN.1, SP_GREEN.2))
+                        .spacing(12),
+                    )
+                    .padding(12)
+                    .style(ai_card_style)
+                    .width(Length::Fill)
                     .into(),
-            ),
-            Line::Note(t) => lines.push(
-                text(t.clone())
-                    .size(12)
-                    .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
-                    .into(),
-            ),
+                );
+                idx += 1;
+            }
+            Line::Correction(tip) => {
+                lines.push(
+                    text(format!("Tip: {tip}"))
+                        .size(12)
+                        .color(sp_color(SP_GREEN.0, SP_GREEN.1, SP_GREEN.2))
+                        .into(),
+                );
+                idx += 1;
+            }
+            Line::Note(t) => {
+                lines.push(
+                    text(t.clone())
+                        .size(12)
+                        .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
+                        .into(),
+                );
+                idx += 1;
+            }
         }
     }
     let transcript_panel = container(
@@ -1784,10 +1869,10 @@ fn view(state: &AppState) -> Element<'_, Message> {
     // ---------- left column ----------
     let talk_button = button(
         text(if state.mic_on { "Stop" } else { "Talk" })
-            .size(24)
+            .size(20)
             .color(Color::WHITE),
     )
-    .padding([18, 64])
+    .padding([12, 44])
     .style(crate::theme::primary_button_style)
     .on_press(Message::ToggleMic);
 
@@ -1804,25 +1889,23 @@ fn view(state: &AppState) -> Element<'_, Message> {
     left.push(
         Canvas::new(OrbProgram { mode, level, tick: state.tick })
             .width(Length::Fill)
-            .height(if state.win_w < 850.0 { 240 } else { 300 })
+            .height(if state.win_w < 850.0 { 220 } else { 260 })
             .into(),
     );
     let _ = &big_status;
-    let is_error = matches!(state.status, Status::Error(_));
-    left.push(
-        container(
-            text(small_status)
-                .size(if is_error { 14 } else { 13 })
-                .font(if is_error { semibold() } else { iced::Font::default() })
-                .color(if is_error {
-                    sp_color(SP_RED.0, SP_RED.1, SP_RED.2)
-                } else {
-                    sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)
-                }),
-        )
-        .center_x(Length::Fill)
-        .into(),
-    );
+    if matches!(state.status, Status::Error(_)) {
+        left.push(
+            container(
+                text(small_status)
+                    .size(14)
+                    .font(semibold())
+                    .color(sp_color(SP_RED.0, SP_RED.1, SP_RED.2)),
+            )
+            .center_x(Length::Fill)
+            .into(),
+        );
+    }
+    left.push(Space::new().height(SP_MD).into());
     left.push(
         row![wave(state.mic_on), talk_button, wave(state.mic_on)]
             .spacing(16)
@@ -1924,11 +2007,11 @@ fn view(state: &AppState) -> Element<'_, Message> {
     };
     let bottom_bar = row![
         text("●").size(12).color(dot),
-        text(bottom_text).size(13),
+        text(bottom_text).size(12),
     ]
     .spacing(8)
     .align_y(iced::Alignment::Center)
-    .padding(8);
+    .padding([4, 16]);
 
     // ---------- assemble ----------
     let anim = state.sidebar_anim.clamp(0.0, 1.0);
