@@ -155,7 +155,12 @@ pub struct AppState {
     output_idx: usize,
     auto_listen: bool,
     auto_listen_flag: Arc<AtomicBool>,
-    confirm_clear: bool,
+    /// 0 = idle (Export/Clear), 1 = confirming (Yes/No),
+    /// 2 = clearing (spinner). Replaces the old one-word confirm.
+    clear_phase: u8,
+    clear_started: std::time::Instant,
+    /// Transient line shown in the bottom status bar.
+    notice: Option<(String, std::time::Instant)>,
     previewing: bool,
     mode_idx: usize,
     /// Words from gentle corrections, deduped (vocabulary list).
@@ -227,7 +232,9 @@ impl Default for AppState {
             output_idx: 0,
             auto_listen: true,
             auto_listen_flag: Arc::new(AtomicBool::new(true)),
-            confirm_clear: false,
+            clear_phase: 0,
+            clear_started: std::time::Instant::now(),
+            notice: None,
             previewing: false,
             mode_idx: 0,
             vocab: Vec::new(),
@@ -440,6 +447,7 @@ enum Message {
     PreviewVoice,
     ExportTranscript,
     ClearTranscript,
+    ClearCancel,
     AutoListenChanged(bool),
     ModeChosen(String),
     LlmChosen(String),
@@ -473,6 +481,19 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                 } else {
                     (state.sidebar_anim - step).max(target)
                 };
+            }
+            if state.clear_phase == 2 && state.clear_started.elapsed().as_millis() >= 600 {
+                state.transcript.clear();
+                state.clear_phase = 0;
+                state.notice = Some((
+                    "Conversation cleared".to_string(),
+                    std::time::Instant::now(),
+                ));
+            }
+            if let Some((_, since)) = &state.notice {
+                if since.elapsed().as_secs() >= 4 {
+                    state.notice = None;
+                }
             }
             let raw_level = if state.playing.load(Ordering::SeqCst) {
                 #[cfg(feature = "mic")]
@@ -694,8 +715,8 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::EscapePressed => {
-            if state.confirm_clear {
-                state.confirm_clear = false;
+            if state.clear_phase == 1 {
+                state.clear_phase = 0;
             } else if state.show_settings {
                 state.show_settings = false;
             } else if state.mic_on {
@@ -792,12 +813,21 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::ClearTranscript => {
-            if state.confirm_clear {
-                state.transcript.clear();
-                state.confirm_clear = false;
-            } else {
-                state.confirm_clear = true;
+            // Button label depends on phase: Idle shows "Clear"
+            // (-> Yes/No), Confirming shows "Yes" (-> spinner),
+            // Clearing is done by the Poll timer below.
+            match state.clear_phase {
+                0 => state.clear_phase = 1,
+                1 => {
+                    state.clear_phase = 2;
+                    state.clear_started = std::time::Instant::now();
+                }
+                _ => {}
             }
+            Task::none()
+        }
+        Message::ClearCancel => {
+            state.clear_phase = 0;
             Task::none()
         }
         Message::AutoListenChanged(on) => {
@@ -960,6 +990,41 @@ impl Program<Message> for WaveProgram {
             );
         }
         let _ = n;
+        vec![frame.into_geometry()]
+    }
+}
+
+struct SpinnerProgram {
+    tick: u64,
+}
+
+impl Program<Message> for SpinnerProgram {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        _renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = Frame::new(_renderer, bounds.size());
+        let center = bounds.center();
+        let phase = (self.tick / 2) % 8;
+        for i in 0..8u64 {
+            let ang = (i as f64) * std::f64::consts::FRAC_PI_4;
+            let off = iced::Vector::new(
+                (ang.cos() * 7.0) as f32,
+                (ang.sin() * 7.0) as f32,
+            );
+            let rel = (8 + phase as i64 - i as i64) % 8;
+            let alpha = 0.25 + 0.75 * (1.0 - rel as f32 / 8.0);
+            frame.fill(
+                &Path::circle(center + off, 2.2),
+                Color::from_rgba8(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2, alpha),
+            );
+        }
         vec![frame.into_geometry()]
     }
 }
@@ -1406,7 +1471,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
         })
         .width(46)
         .height(28),
-        text("Speaking Partner").size(20).font(semibold()),
+        text("AI Speaking Partner").size(20).font(semibold()),
         Space::new().width(Length::Fill),
         text("●").size(12).color(dot),
         text(format!("Local · LLM: Gemma 4 E2B · TTS: {backend}")).size(13),
@@ -1579,18 +1644,55 @@ fn view(state: &AppState) -> Element<'_, Message> {
             .into(),
         );
     }
+    let header_controls: Vec<Element<'_, Message>> = match state.clear_phase {
+        1 => vec![
+            text("Clear conversation?")
+                .size(13)
+                .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
+                .into(),
+            button("No")
+                .style(app_button_style)
+                .on_press(Message::ClearCancel)
+                .into(),
+            button("Yes")
+                .style(|_, _status| iced::widget::button::Style {
+                    background: Some(iced::Background::Color(sp_color(
+                        SP_RED.0, SP_RED.1, SP_RED.2,
+                    ))),
+                    text_color: Color::WHITE,
+                    border: iced::Border::default().rounded(10),
+                    shadow: iced::Shadow::default(),
+                    snap: true,
+                })
+                .on_press(Message::ClearTranscript)
+                .into(),
+        ],
+        2 => vec![
+            Canvas::new(SpinnerProgram { tick: state.tick })
+                .width(22)
+                .height(22)
+                .into(),
+            text("Clearing…")
+                .size(13)
+                .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
+                .into(),
+        ],
+        _ => vec![
+            button("Export")
+                .style(app_button_style)
+                .on_press(Message::ExportTranscript)
+                .into(),
+            button("Clear")
+                .style(app_button_style)
+                .on_press(Message::ClearTranscript)
+                .into(),
+        ],
+    };
     left.push(
         row![
             text("Conversation").size(15).font(semibold()),
             Space::new().width(Length::Fill),
-            button("Export").style(app_button_style).on_press(Message::ExportTranscript),
-            button(if state.confirm_clear {
-                "Confirm clear?"
-            } else {
-                "Clear"
-            })
-            .style(app_button_style)
-            .on_press(Message::ClearTranscript),
+            row(header_controls).spacing(8),
         ]
         .spacing(8)
         .align_y(iced::Alignment::Center)
@@ -1802,7 +1904,9 @@ fn view(state: &AppState) -> Element<'_, Message> {
         .height(Length::Fill);
 
     // ---------- bottom bar ----------
-    let bottom_text = match &state.status {
+    let bottom_text: &str = match &state.notice {
+        Some((msg, _)) => msg.as_str(),
+        None => match &state.status {
         Status::Error(_) => "Model initialization failed",
         Status::Loading => "Loading model…",
         Status::Listening => "Microphone active",
@@ -1814,6 +1918,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
             } else {
                 "Ready — tap Talk to load models"
             }
+        }
         }
     };
     let bottom_bar = row![
@@ -1877,6 +1982,7 @@ pub fn run(models_root: PathBuf) -> Result<(), String> {
         )
     })
     .subscription(subscription)
+    .title(|_: &AppState| "AI Speaking Partner".to_string())
     .window(iced::window::Settings {
         size: iced::Size::new(1220.0, 800.0),
         min_size: Some(iced::Size::new(900.0, 620.0)),

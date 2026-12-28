@@ -1,7 +1,7 @@
 [Desktop Entry]
-Name=Speaking Partner
+Name=AI Speaking Partner
 Comment=Offline AI English speaking partner
-GenericName=Speaking Partner
+GenericName=AI Speaking Partner
 Exec=speaking-partner-desktop gui
 Icon=speaking-partner
 Terminal=false
