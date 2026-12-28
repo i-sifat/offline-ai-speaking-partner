@@ -161,6 +161,10 @@ pub struct AppState {
     /// Words from gentle corrections, deduped (vocabulary list).
     vocab: Vec<String>,
     history_files: Vec<String>,
+    /// Last known window width; the settings sidebar
+    /// auto-collapses below 1050px so the conversation
+    /// area is never crushed.
+    win_w: f32,
 }
 
 impl Default for AppState {
@@ -214,6 +218,7 @@ impl Default for AppState {
             mode_idx: 0,
             vocab: Vec::new(),
             history_files: scan_history(),
+            win_w: 1220.0,
         }
     }
 }
@@ -417,6 +422,7 @@ enum Message {
     ModeChosen(String),
     LoadHistory(String),
     EscapePressed,
+    WindowResized(f32),
     Poll,
 }
 
@@ -614,6 +620,10 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             state.cap_transcript();
             Task::none()
         }
+        Message::WindowResized(w) => {
+            state.win_w = w;
+            Task::none()
+        }
         Message::EscapePressed => {
             if state.confirm_clear {
                 state.confirm_clear = false;
@@ -791,6 +801,9 @@ fn key_map(
     _status: iced::event::Status,
     _id: iced::window::Id,
 ) -> Option<Message> {
+    if let iced::Event::Window(iced::window::Event::Resized(size)) = event {
+        return Some(Message::WindowResized(size.width));
+    }
     if let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
         key,
         modifiers,
@@ -1378,7 +1391,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
     left.push(
         Canvas::new(OrbProgram { mode, level, tick: state.tick })
             .width(Length::Fill)
-            .height(230)
+            .height(if state.win_w < 850.0 { 180 } else { 230 })
             .into(),
     );
     left.push(
@@ -1667,21 +1680,13 @@ fn view(state: &AppState) -> Element<'_, Message> {
     let bottom_bar = row![
         text("●").size(12).color(dot),
         text(bottom_text).size(13),
-        Space::new().width(Length::Fill),
-        button(if state.show_settings {
-            "Hide Settings"
-        } else {
-            "Show Settings"
-        })
-        .style(app_button_style)
-        .on_press(Message::ToggleSettings),
     ]
     .spacing(8)
     .align_y(iced::Alignment::Center)
     .padding(8);
 
     // ---------- assemble ----------
-    let main_row = if state.show_settings {
+    let main_row = if state.show_settings && state.win_w >= 1050.0 {
         row![left_col, sidebar].spacing(12)
     } else {
         row![left_col].spacing(12)
@@ -1727,7 +1732,11 @@ pub fn run(models_root: PathBuf) -> Result<(), String> {
         )
     })
     .subscription(subscription)
-    .window_size((1220.0, 800.0))
+    .window(iced::window::Settings {
+        size: iced::Size::new(1220.0, 800.0),
+        min_size: Some(iced::Size::new(900.0, 620.0)),
+        ..iced::window::Settings::default()
+    })
     .run()
     .map_err(|e| format!("iced run failed: {e}"))
 }
