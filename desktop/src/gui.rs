@@ -165,6 +165,12 @@ pub struct AppState {
     /// auto-collapses below 1050px so the conversation
     /// area is never crushed.
     win_w: f32,
+    /// Sidebar slide animation position, 0 (hidden) to 1 (shown).
+    sidebar_anim: f32,
+    /// Smoothed mic/playback level for the orb (raw samples
+    /// jump every 100ms poll; a lerp keeps the pulse fluid).
+    level_smooth: f32,
+    last_poll: std::time::Instant,
 }
 
 impl Default for AppState {
@@ -219,6 +225,9 @@ impl Default for AppState {
             vocab: Vec::new(),
             history_files: scan_history(),
             win_w: 1220.0,
+            sidebar_anim: 1.0,
+            level_smooth: 0.0,
+            last_poll: std::time::Instant::now(),
         }
     }
 }
@@ -438,6 +447,34 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
     match message {
         Message::Poll => {
             state.tick += 1;
+            let elapsed_ms = state.last_poll.elapsed().as_millis().min(100) as f32;
+            state.last_poll = std::time::Instant::now();
+            let target = sidebar_target(state);
+            if reduced_motion() {
+                state.sidebar_anim = target;
+            } else if (state.sidebar_anim - target).abs() > 0.001 {
+                let step = elapsed_ms / 280.0;
+                state.sidebar_anim = if state.sidebar_anim < target {
+                    (state.sidebar_anim + step).min(target)
+                } else {
+                    (state.sidebar_anim - step).max(target)
+                };
+            }
+            let raw_level = if state.playing.load(Ordering::SeqCst) {
+                #[cfg(feature = "mic")]
+                {
+                    crate::audio::playback_level()
+                }
+                #[cfg(not(feature = "mic"))]
+                {
+                    0.0
+                }
+            } else if state.mic_on {
+                (state.mic_level.load(Ordering::SeqCst) as f32 / 1000.0).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            state.level_smooth += (raw_level - state.level_smooth) * 0.35;
             if state.mic_on {
                 let lvl = (state.mic_level.load(Ordering::SeqCst) as f32 / 1000.0).clamp(0.0, 1.0);
                 state.wave.push(lvl);
@@ -822,11 +859,22 @@ fn key_map(
     None
 }
 
+fn sidebar_target(state: &AppState) -> f32 {
+    if state.show_settings && state.win_w >= 1050.0 {
+        1.0
+    } else {
+        0.0
+    }
+}
+
 fn subscription(state: &AppState) -> Subscription<Message> {
     // Low-power polling: 100 ms while a conversation/download is
     // active (orb animation + progress), 500 ms when idle so the
     // window does not wake the CPU 10x/s doing nothing.
-    let ms = if state.mic_on || state.pending_turn || !state.download_status.is_empty() {
+    let animating = (state.sidebar_anim - sidebar_target(state)).abs() > 0.001;
+    let ms = if animating {
+        16
+    } else if state.mic_on || state.pending_turn || !state.download_status.is_empty() {
         100
     } else {
         500
@@ -1027,17 +1075,12 @@ fn orb_mode(state: &AppState) -> (OrbMode, f32) {
             if state.pending_turn {
                 (OrbMode::Thinking, 0.0)
             } else {
-                let lvl = state.mic_level.load(Ordering::SeqCst) as f32 / 1000.0;
-                (OrbMode::Listening, lvl.clamp(0.0, 0.8))
+                (OrbMode::Listening, state.level_smooth.clamp(0.0, 0.8))
             }
         }
         Status::Idle => {
             if state.playing.load(Ordering::SeqCst) {
-                #[cfg(feature = "mic")]
-                let lvl = crate::audio::playback_level();
-                #[cfg(not(feature = "mic"))]
-                let lvl = 0.35;
-                (OrbMode::Speaking, lvl)
+                (OrbMode::Speaking, state.level_smooth)
             } else {
                 (OrbMode::Idle, 0.0)
             }
@@ -1061,6 +1104,12 @@ const SP_SURFACE: (u8, u8, u8) = (23, 24, 39);
 const SP_XS: f32 = 4.0;
 const SP_SM: f32 = 8.0;
 const SP_MD: f32 = 16.0;
+
+fn reduced_motion() -> bool {
+    use std::sync::OnceLock;
+    static REDUCED: OnceLock<bool> = OnceLock::new();
+    *REDUCED.get_or_init(|| std::env::var_os("SPEAKING_PARTNER_REDUCED_MOTION").is_some())
+}
 
 fn semibold() -> iced::Font {
     iced::Font {
@@ -1359,12 +1408,22 @@ fn view(state: &AppState) -> Element<'_, Message> {
             .color(Color::WHITE),
     )
     .padding([18, 64])
-    .style(|_, _status| button::Style {
+    .style(|_, status| {
+        let (lift, dim) = match status {
+            iced::widget::button::Status::Hovered => (0.18f32, 1.0f32),
+            iced::widget::button::Status::Pressed => (0.0, 0.82),
+            _ => (0.0, 1.0),
+        };
+        let lift_c = |c: (u8, u8, u8)| {
+            let f = |v: u8| ((v as f32 * dim) + (255.0 - v as f32) * lift).round() as u8;
+            sp_color(f(c.0), f(c.1), f(c.2))
+        };
+        button::Style {
         background: Some(iced::Background::Gradient(
             iced::gradient::Gradient::Linear(
                 iced::gradient::Linear::new(iced::Radians::PI / 4.0)
-                    .add_stop(0.0, sp_color(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2))
-                    .add_stop(1.0, sp_color(SP_BLUE.0, SP_BLUE.1, SP_BLUE.2)),
+                    .add_stop(0.0, lift_c(SP_PURPLE))
+                    .add_stop(1.0, lift_c(SP_BLUE)),
             ),
         )),
         text_color: Color::WHITE,
@@ -1375,6 +1434,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
             blur_radius: 18.0,
         },
         snap: true,
+        }
     })
     .on_press(Message::ToggleMic);
 
@@ -1686,8 +1746,11 @@ fn view(state: &AppState) -> Element<'_, Message> {
     .padding(8);
 
     // ---------- assemble ----------
-    let main_row = if state.show_settings && state.win_w >= 1050.0 {
-        row![left_col, sidebar].spacing(12)
+    let anim = state.sidebar_anim.clamp(0.0, 1.0);
+    let eased = anim * anim * (3.0 - 2.0 * anim);
+    let side_w = 340.0 * eased;
+    let main_row = if eased > 0.02 {
+        row![left_col, sidebar.width(side_w.round())].spacing(12)
     } else {
         row![left_col].spacing(12)
     };
