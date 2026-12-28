@@ -550,6 +550,79 @@ fn parse_models_root_value(args: &[String]) -> String {
         .unwrap_or_default()
 }
 
+/// One AI Speaking Partner window at a time: a lock file
+/// holding the GUI pid. A second launch either takes over a
+/// stale lock (dead pid) or exits with a message.
+struct SingleInstance {
+    path: PathBuf,
+}
+
+impl Drop for SingleInstance {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+fn pid_alive(pid: u32) -> bool {
+    #[cfg(unix)]
+    {
+        std::process::Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|st| st.success())
+            .unwrap_or(false)
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+            .output()
+            .map(|o| {
+                String::from_utf8_lossy(&o.stdout).contains(&pid.to_string())
+            })
+            .unwrap_or(false)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = pid;
+        false
+    }
+}
+
+fn acquire_single_instance() -> Option<SingleInstance> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| !p.as_os_str().is_empty())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .unwrap_or_else(|| PathBuf::from(".config"));
+    let dir = base.join("speaking-partner");
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("app.lock");
+    for _attempt in 0..2 {
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut f) => {
+                use std::io::Write;
+                let _ = writeln!(f, "{}", std::process::id());
+                return Some(SingleInstance { path });
+            }
+            Err(_) => {
+                let alive = std::fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|t| t.trim().parse::<u32>().ok())
+                    .map(pid_alive)
+                    .unwrap_or(false);
+                if alive {
+                    return None;
+                }
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+    None
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = match args.first().map(|s| s.as_str()) {
@@ -563,6 +636,10 @@ fn main() {
         Some("gui") => {
             #[cfg(feature = "gui")]
             {
+                let Some(_instance_guard) = acquire_single_instance() else {
+                    eprintln!("AI Speaking Partner is already running.");
+                    std::process::exit(0);
+                };
                 let models_root = args
                     .iter()
                     .position(|a| a == "--models-root")

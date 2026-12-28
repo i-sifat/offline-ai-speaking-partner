@@ -24,7 +24,7 @@ mod settings;
 
 use speaking_partner_core::config::{AccentProfile, ConversationMode};
 
-use crate::theme::{app_button_style, app_pick_style, app_slider_style, card_style};
+use crate::theme::{app_button_style, app_pick_style, app_scroll_style, app_slider_style, card_style};
 use crate::theme::panel_style as surface_style;
 use speaking_partner_core::conversation::ConversationManager;
 use speaking_partner_core::events::SessionEvent;
@@ -92,8 +92,16 @@ fn scan_history() -> Vec<String> {
 fn device_labels(default_label: &str, names: &[String]) -> Vec<String> {
     let mut labels = vec![default_label.to_string()];
     for n in names {
-        if !labels.contains(n) {
-            labels.push(n.clone());
+        // Long driver names would push the dropdown menu past
+        // the window edge; truncate for display (selection is
+        // by index, so the real name is untouched).
+        let shown = if n.chars().count() > 26 {
+            format!("{}…", n.chars().take(25).collect::<String>())
+        } else {
+            n.clone()
+        };
+        if !labels.contains(&shown) {
+            labels.push(shown);
         }
     }
     labels
@@ -1628,6 +1636,23 @@ fn view(state: &AppState) -> Element<'_, Message> {
     let backend = backend_label(state.backend_idx);
 
     // ---------- top bar ----------
+    let center_status: Vec<Element<'_, Message>> = if state.win_w >= 1050.0 {
+        vec![
+            text("●").size(12).color(dot).into(),
+            text(format!(
+                "Local · LLM: {} · TTS: {backend}",
+                state
+                    .llm_files
+                    .get(state.llm_idx)
+                    .map(|f| llm_label(f))
+                    .unwrap_or_else(|| "Gemma 4 E2B".to_string())
+            ))
+            .size(13)
+            .into(),
+        ]
+    } else {
+        Vec::new()
+    };
     let top_bar = row![
         Canvas::new(LogoProgram {
             level,
@@ -1638,8 +1663,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
         .height(28),
         text("AI Speaking Partner").size(20).font(semibold()),
         Space::new().width(Length::Fill),
-        text("●").size(12).color(dot),
-        text(format!("Local · LLM: Gemma 4 E2B · TTS: {backend}")).size(13),
+        row(center_status).spacing(8),
         Space::new().width(Length::Fill),
         button("Settings").style(app_button_style).on_press(Message::ToggleSettings),
     ]
@@ -1719,7 +1743,11 @@ fn view(state: &AppState) -> Element<'_, Message> {
             ),
         }
     }
-    let transcript_panel = container(scrollable(column(lines).spacing(10).padding(4)).height(Length::Fill))
+    let transcript_panel = container(
+        scrollable(column(lines).spacing(10).padding(4))
+            .style(app_scroll_style)
+            .height(Length::Fill),
+    )
         .padding(SP_MD)
         .style(|_| surface_style())
         .width(Length::Fill)
@@ -1841,7 +1869,6 @@ fn view(state: &AppState) -> Element<'_, Message> {
 
     // ---------- settings sidebar ----------
     let profile_labels: Vec<String> = state.profiles.iter().map(profile_label).collect();
-    let voice_labels: Vec<String> = profile.voices.iter().map(voice_label).collect();
     let selected_profile = profile_labels.get(state.profile_idx).cloned();
     let selected_voice = profile.voices.get(state.voice_idx).map(voice_label);
 
@@ -1929,6 +1956,11 @@ pub fn run(models_root: PathBuf) -> Result<(), String> {
     .subscription(subscription)
     .title(|_: &AppState| "AI Speaking Partner".to_string())
     .window(iced::window::Settings {
+        #[cfg(target_os = "linux")]
+        platform_specific: iced::window::settings::PlatformSpecific {
+            application_id: "speaking-partner".to_string(),
+            ..Default::default()
+        },
         size: iced::Size::new(1220.0, 800.0),
         min_size: Some(iced::Size::new(900.0, 620.0)),
         ..iced::window::Settings::default()

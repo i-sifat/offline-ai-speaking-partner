@@ -188,14 +188,14 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
                             llm_labels.get(state.llm_idx).cloned(),
                             Message::LlmChosen,
                         )
-                        .style(app_pick_style)
+                        .style(app_pick_style).padding([11, 14])
                         .width(Length::Fill)
                         .into(),
                     ),
                     labeled_field(
                         "TTS Model",
                         pick_list(profile_labels, selected_profile, Message::ProfileChosen)
-                            .style(app_pick_style)
+                            .style(app_pick_style).padding([11, 14])
                             .width(Length::Fill)
                             .into(),
                     ),
@@ -214,7 +214,7 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
                     labeled_field(
                         "Voice",
                         pick_list(voice_labels, selected_voice, Message::VoiceChosen)
-                            .style(app_pick_style)
+                            .style(app_pick_style).padding([11, 14])
                             .width(Length::Fill)
                             .into(),
                     ),
@@ -270,7 +270,7 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
                         Some(MODE_LABELS[state.mode_idx].to_string()),
                         Message::ModeChosen,
                     )
-                    .style(app_pick_style)
+                    .style(app_pick_style).padding([11, 14])
                     .width(Length::Fill)
                     .into(),
                 ),
@@ -300,7 +300,7 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
             Some(backend_label(state.backend_idx)),
             Message::BackendChosen,
         )
-        .style(app_pick_style)
+        .style(app_pick_style).padding([11, 14])
         .width(190)
         .into();
         let mut perf_content: Vec<Element<'_, Message>> = vec![
@@ -350,7 +350,7 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
             input_labels.get(state.input_idx).cloned(),
             Message::InputChosen,
         )
-        .style(app_pick_style)
+        .style(app_pick_style).padding([11, 14])
         .width(190)
         .into();
         let output_picker: Element<'_, Message> = pick_list(
@@ -358,7 +358,7 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
             output_labels.get(state.output_idx).cloned(),
             Message::OutputChosen,
         )
-        .style(app_pick_style)
+        .style(app_pick_style).padding([11, 14])
         .width(190)
         .into();
         content.push(section_card(
@@ -386,7 +386,7 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
                     button(
                         row![
                             icon(I_WAVE, 16.0, lavender),
-                            text(if state.mic_on { "Stop test" } else { "Test microphone" })
+                            text(if state.mic_on { "Stop test" } else { "Mic test" })
                                 .size(13),
                         ]
                         .spacing(8),
@@ -397,7 +397,7 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
                     button(
                         row![
                             icon(I_PLAY, 14.0, lavender),
-                            text("Test speakers").size(13),
+                            text("Speaker test").size(13),
                         ]
                         .spacing(8),
                     )
@@ -547,7 +547,7 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
                         Some(state.ctx_len.to_string()),
                         Message::CtxLenChosen,
                     )
-                    .style(app_pick_style)
+                    .style(app_pick_style).padding([11, 14])
                     .width(Length::Fill)
                     .into(),
                 ),
@@ -671,6 +671,7 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
     );
     side.push(
         scrollable(column(content).spacing(14))
+            .style(crate::theme::app_scroll_style)
             .height(Length::Fill)
             .into(),
     );

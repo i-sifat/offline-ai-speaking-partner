@@ -9,3 +9,4 @@ Type=Application
 Categories=Education;
 Keywords=speak;english;conversation;voice;
 StartupNotify=true
+StartupWMClass=speaking-partner

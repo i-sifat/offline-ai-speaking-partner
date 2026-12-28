@@ -2,7 +2,7 @@
 //! Every color, radius, and spacing value in the UI comes from
 //! here so the whole app can be re-skinned from one file.
 
-use iced::widget::{button, container, pick_list, slider};
+use iced::widget::{button, container, pick_list, scrollable, slider};
 use iced::{Background, Border, Color, Theme};
 
 pub const BACKGROUND: Color = Color::from_rgb8(0x10, 0x11, 0x1B);
@@ -134,5 +134,40 @@ pub fn primary_button_style(
             blur_radius: 18.0,
         },
         snap: true,
+    }
+}
+
+/// Thin, quiet scrollbar for the sidebar and transcript:
+/// no rail background, small rounded thumb.
+pub fn app_scroll_style(
+    _theme: &Theme,
+    _status: scrollable::Status,
+) -> scrollable::Style {
+    let rail = scrollable::Rail {
+        background: None,
+        border: Border::default().rounded(3),
+        scroller: scrollable::Scroller {
+            background: Background::Color(INPUT_HOVER),
+            border: Border::default().rounded(3),
+        },
+    };
+    scrollable::Style {
+        container: container::Style::default(),
+        vertical_rail: rail,
+        horizontal_rail: scrollable::Rail {
+            background: None,
+            border: Border::default().rounded(3),
+            scroller: scrollable::Scroller {
+                background: Background::Color(Color::TRANSPARENT),
+                border: Border::default().rounded(3),
+            },
+        },
+        gap: None,
+        auto_scroll: scrollable::AutoScroll {
+            background: Background::Color(Color::TRANSPARENT),
+            border: Border::default(),
+            shadow: iced::Shadow::default(),
+            icon: MUTED,
+        },
     }
 }
