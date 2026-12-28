@@ -143,17 +143,20 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
                       msg: Message| {
         button(
             row![
+                Space::new().width(Length::Fill),
                 icon(glyph, 16.0, if active { Color::WHITE } else { muted }),
                 text(label).size(14).font(semibold()).color(if active {
                     Color::WHITE
                 } else {
                     muted
                 }),
+                Space::new().width(Length::Fill),
             ]
-            .spacing(8),
+            .spacing(8)
+            .align_y(iced::Alignment::Center),
         )
         .width(Length::Fill)
-        .padding([10, 0])
+        .padding([10, 12])
         .style(move |_, _status| iced::widget::button::Style {
             background: Some(iced::Background::Color(if active {
                 purple

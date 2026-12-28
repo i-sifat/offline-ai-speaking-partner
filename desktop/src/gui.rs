@@ -1522,12 +1522,27 @@ const LLM_CATALOG: [&str; 3] = [
 ];
 
 fn llm_label(file: &str) -> String {
+    let lower = file.to_lowercase();
+    if lower.contains("gemma-4-e2b") {
+        return "Gemma E2B".to_string();
+    }
+    if lower.contains("gemma-4-e4b") {
+        return "Gemma E4B".to_string();
+    }
+    if lower.contains("qwen3.5-4b") {
+        return "Qwen3.5 4B".to_string();
+    }
     let f = file.trim_end_matches(".gguf");
     let f = f
         .strip_suffix("-it-Q4_K_M")
         .or_else(|| f.strip_suffix("-Q4_K_M"))
         .unwrap_or(f);
-    f.replace('-', " ")
+    let human = f.replace('-', " ");
+    let mut chars = human.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => human,
+    }
 }
 
 fn scan_llms(root: &std::path::Path) -> Vec<String> {
@@ -1667,7 +1682,18 @@ fn view(state: &AppState) -> Element<'_, Message> {
         Space::new().width(Length::Fill),
         row(center_status).spacing(8),
         Space::new().width(Length::Fill),
-        button("Settings").style(app_button_style).on_press(Message::ToggleSettings),
+        button(
+            text("\u{e270}".to_string())
+                .size(19)
+                .font(iced::Font {
+                    family: iced::font::Family::Name("Phosphor"),
+                    ..iced::Font::default()
+                })
+                .color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)),
+        )
+        .padding([9, 12])
+        .style(app_button_style)
+        .on_press(Message::ToggleSettings),
     ]
     .spacing(10)
     .align_y(iced::Alignment::Center)
