@@ -1395,7 +1395,7 @@ impl Program<Message> for OrbProgram {
             a: alpha,
         };
         // Outer glow, drifting toward purple at the edge.
-        for (scale, alpha) in [(1.42f32, 0.05f32), (1.26, 0.09), (1.12, 0.14)] {
+        for (scale, alpha) in [(1.38f32, 0.05f32), (1.24, 0.09), (1.12, 0.14)] {
             frame.fill(&Path::circle(center, r * scale), mix(rgb, purple, 0.6, alpha));
         }
         // Gradient body: concentric discs interpolating
@@ -1509,13 +1509,26 @@ fn semibold() -> iced::Font {
 
 /// Human-readable picker labels (never raw engine ids).
 fn profile_label(p: &speaking_partner_core::models::TtsProfile) -> String {
-    // Short display name: "Supertonic 3 (GGUF, Vulkan)" -> "Supertonic 3".
-    // Truncated so the pick_list menu never runs off-window.
-    let short = p.label.split('(').next().unwrap_or(&p.label).trim();
-    if short.chars().count() > 22 {
-        format!("{}…", short.chars().take(21).collect::<String>())
-    } else {
-        short.to_string()
+    // Very short display names: pick_list menus take the width
+    // of the longest option, and long labels run off-window.
+    match p.id.as_str() {
+        "supertonic_gguf" => "Supertonic 3".to_string(),
+        "phonon_40m_en" => "Phonon 40M".to_string(),
+        "pocket_gguf" => "Pocket TTS".to_string(),
+        "moss_nano" => "MOSS-TTS-Nano".to_string(),
+        "qwen3_tts_1_7b_customvoice" => "Qwen3-TTS 1.7B".to_string(),
+        "breeze_tts_2" => "Breeze-TTS-2".to_string(),
+        "omnivoice" => "OmniVoice".to_string(),
+        "chatterbox_turbo" => "Chatterbox".to_string(),
+        "qwen3_tts_0_6b_base" => "Qwen3-TTS 0.6B".to_string(),
+        _ => {
+            let short = p.label.split('(').next().unwrap_or(&p.label).trim();
+            if short.chars().count() > 16 {
+                format!("{}…", short.chars().take(15).collect::<String>())
+            } else {
+                short.to_string()
+            }
+        }
     }
 }
 
@@ -1887,10 +1900,14 @@ fn view(state: &AppState) -> Element<'_, Message> {
 
     let mut left: Vec<Element<'_, Message>> = Vec::new();
     left.push(
-        Canvas::new(OrbProgram { mode, level, tick: state.tick })
-            .width(Length::Fill)
-            .height(if state.win_w < 850.0 { 220 } else { 260 })
-            .into(),
+        container(
+            Canvas::new(OrbProgram { mode, level, tick: state.tick })
+                .width(if state.win_w < 850.0 { 240 } else { 280 })
+                .height(if state.win_w < 850.0 { 240 } else { 280 }),
+        )
+        .width(Length::Fill)
+        .align_x(iced::Alignment::Center)
+        .into(),
     );
     let _ = &big_status;
     if matches!(state.status, Status::Error(_)) {
