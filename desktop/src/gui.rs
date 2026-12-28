@@ -530,7 +530,7 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             if let Some(idx) = state
                 .profiles
                 .iter()
-                .position(|p| label.starts_with(&p.id))
+                .position(|p| label == profile_label(p))
             {
                 state.profile_idx = idx;
                 state.voice_idx = 0;
@@ -547,7 +547,7 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                 .current_profile()
                 .voices
                 .iter()
-                .position(|v| label.starts_with(&v.id))
+                .position(|v| label == voice_label(v))
             {
                 state.voice_idx = idx;
                 state.send(WorkerCmd::SetVoice(state.current_voice_id()));
@@ -1001,6 +1001,35 @@ const SP_GREEN: (u8, u8, u8) = (53, 214, 154);
 const SP_RED: (u8, u8, u8) = (241, 107, 120);
 const SP_SURFACE: (u8, u8, u8) = (23, 24, 39);
 
+/// 8pt spacing rhythm used across the layout.
+const SP_XS: f32 = 4.0;
+const SP_SM: f32 = 8.0;
+const SP_MD: f32 = 16.0;
+
+fn semibold() -> iced::Font {
+    iced::Font {
+        weight: iced::font::Weight::Semibold,
+        ..iced::Font::default()
+    }
+}
+
+/// Human-readable picker labels (never raw engine ids).
+fn profile_label(p: &speaking_partner_core::models::TtsProfile) -> String {
+    let rtf = p
+        .rtf_vulkan
+        .map(|v| format!("{v:.2}"))
+        .unwrap_or_else(|| "-".to_string());
+    format!("{} · RTF {rtf}", p.label)
+}
+
+fn voice_label(v: &speaking_partner_core::models::TtsVoice) -> String {
+    if v.label.is_empty() {
+        v.id.clone()
+    } else {
+        v.label.clone()
+    }
+}
+
 fn surface_style() -> container::Style {
     container::Style {
         background: Some(iced::Background::Color(sp_color(
@@ -1082,7 +1111,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
         })
         .width(46)
         .height(28),
-        text("Speaking Partner").size(20),
+        text("Speaking Partner").size(20).font(semibold()),
         Space::new().width(Length::Fill),
         text("●").size(12).color(dot),
         text(format!("Local · LLM: Gemma 4 E2B · TTS: {backend}")).size(13),
@@ -1091,7 +1120,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
     ]
     .spacing(10)
     .align_y(iced::Alignment::Center)
-    .padding(10);
+    .padding([SP_SM, SP_MD]);
 
     // ---------- transcript ----------
     let mut lines: Vec<Element<'_, Message>> = Vec::new();
@@ -1108,29 +1137,29 @@ fn view(state: &AppState) -> Element<'_, Message> {
             Line::User(t, time) => lines.push(
                 column![
                     row![
-                        text("You").size(12).color(sp_color(SP_BLUE.0, SP_BLUE.1, SP_BLUE.2)),
+                        text("You").size(12).font(semibold()).color(sp_color(SP_BLUE.0, SP_BLUE.1, SP_BLUE.2)),
                         text(time.clone())
-                            .size(11)
+                            .size(12)
                             .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
                     ]
                     .spacing(8),
                     text(t).size(15),
                 ]
-                .spacing(2)
+                .spacing(SP_XS)
                 .into(),
             ),
             Line::Partner(t, time) => lines.push(
                 column![
                     row![
-                        text("AI").size(12).color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)),
+                        text("AI").size(12).font(semibold()).color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)),
                         text(time.clone())
-                            .size(11)
+                            .size(12)
                             .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
                     ]
                     .spacing(8),
                     text(t).size(15),
                 ]
-                .spacing(2)
+                .spacing(SP_XS)
                 .into(),
             ),
             Line::Correction(t) => lines.push(
@@ -1148,7 +1177,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
         }
     }
     let transcript_panel = container(scrollable(column(lines).spacing(10).padding(4)).height(Length::Fill))
-        .padding(14)
+        .padding(SP_MD)
         .style(|_| surface_style())
         .width(Length::Fill)
         .height(Length::Fill);
@@ -1192,7 +1221,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
             .into(),
     );
     left.push(
-        container(text(big_status).size(26))
+        container(text(big_status).size(26).font(semibold()))
             .center_x(Length::Fill)
             .into(),
     );
@@ -1224,7 +1253,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
     }
     left.push(
         row![
-            text("Conversation").size(15),
+            text("Conversation").size(15).font(semibold()),
             Space::new().width(Length::Fill),
             button("Export").on_press(Message::ExportTranscript),
             button(if state.confirm_clear {
@@ -1239,39 +1268,22 @@ fn view(state: &AppState) -> Element<'_, Message> {
         .into(),
     );
     left.push(transcript_panel.into());
-    let left_col = column(left).spacing(10).width(Length::Fill).height(Length::Fill);
+    let left_col = column(left).spacing(SP_SM).width(Length::Fill).height(Length::Fill);
 
     // ---------- settings sidebar ----------
-    let heading = |title: &'static str| text(title).size(16);
+    let heading = |title: &'static str| text(title).size(16).font(semibold());
     let label = |title: &'static str| {
         text(title)
             .size(13)
             .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
     };
-    let profile_labels: Vec<String> = state
-        .profiles
-        .iter()
-        .map(|p| {
-            let rtf = p
-                .rtf_vulkan
-                .map(|v| format!("{v:.2}"))
-                .unwrap_or_else(|| "-".to_string());
-            format!("{} (RTF {})", p.id, rtf)
-        })
-        .collect();
-    let voice_labels: Vec<String> = profile
-        .voices
-        .iter()
-        .map(|v| format!("{} — {}", v.id, v.label))
-        .collect();
+    let profile_labels: Vec<String> = state.profiles.iter().map(profile_label).collect();
+    let voice_labels: Vec<String> = profile.voices.iter().map(voice_label).collect();
     let selected_profile = profile_labels.get(state.profile_idx).cloned();
-    let selected_voice = profile
-        .voices
-        .get(state.voice_idx)
-        .map(|v| format!("{} — {}", v.id, v.label));
+    let selected_voice = profile.voices.get(state.voice_idx).map(voice_label);
 
     let mut side: Vec<Element<'_, Message>> = Vec::new();
-    side.push(text("Settings").size(18).into());
+    side.push(text("Settings").size(18).font(semibold()).into());
     side.push(heading("AI Model").into());
     side.push(
         labeled_row(
@@ -1397,8 +1409,8 @@ fn view(state: &AppState) -> Element<'_, Message> {
         .into(),
     );
     side.push(
-        text("RTF: time to generate 1s of audio. 0.06 means 1s of speech takes ~0.06s to generate.")
-            .size(11)
+        text("Lower is faster.")
+            .size(12)
             .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
             .into(),
     );
@@ -1430,8 +1442,8 @@ fn view(state: &AppState) -> Element<'_, Message> {
         .into(),
     );
     side.push(
-        text("The waveform under Talk shows your mic level — speak to test the input device.")
-            .size(11)
+        text("Speak to test — the waveform under Talk shows your mic level.")
+            .size(12)
             .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
             .into(),
     );
@@ -1443,7 +1455,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
             .into(),
     );
     side.push(
-        text("Downloads LLM + ASR + default voice into the models folder, verified by SHA-256.")
+        text("One-time download, verified by SHA-256.")
             .size(12)
             .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
             .into(),
@@ -1467,7 +1479,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
         }
     }
 
-    let sidebar = container(scrollable(column(side).spacing(10).padding(14)).height(Length::Fill))
+    let sidebar = container(scrollable(column(side).spacing(SP_SM).padding(SP_MD)).height(Length::Fill))
         .style(|_| surface_style())
         .width(340)
         .height(Length::Fill);
@@ -1510,8 +1522,8 @@ fn view(state: &AppState) -> Element<'_, Message> {
     };
 
     column![top_bar, main_row, bottom_bar]
-        .spacing(10)
-        .padding(12)
+        .spacing(SP_SM)
+        .padding(SP_MD)
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
