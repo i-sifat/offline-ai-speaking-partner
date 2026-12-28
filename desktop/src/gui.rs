@@ -934,24 +934,34 @@ impl Program<Message> for OrbProgram {
         let base_r = (bounds.width.min(bounds.height) * 0.30).max(10.0);
         let t = self.tick as f64;
         let (rgb, pulse, speed): ((f32, f32, f32), f64, f64) = match self.mode {
-            OrbMode::Idle => ((0.42, 0.44, 0.72), 0.04 * (0.5 + 0.5 * (t * 0.25).sin()), 0.25),
-            OrbMode::Listening => ((1.0, 0.62, 0.28), (self.level as f64 * 0.9), 0.8),
+            OrbMode::Idle => ((0.45, 0.42, 0.85), 0.04 * (0.5 + 0.5 * (t * 0.25).sin()), 0.25),
+            OrbMode::Listening => ((0.55, 0.48, 1.0), (self.level as f64 * 0.9), 0.8),
             OrbMode::Thinking => ((0.32, 0.52, 1.0), 0.06 * (0.5 + 0.5 * (t * 0.6).sin()), 0.6),
-            OrbMode::Speaking => ((0.58, 0.42, 1.0), 0.10 * (0.5 + 0.5 * (t * 2.0).sin()) + self.level as f64 * 0.2, 2.0),
+            OrbMode::Speaking => ((0.58, 0.42, 1.0), 0.05 * (0.5 + 0.5 * (t * 2.0).sin()) + (self.level as f64 * 0.5).min(0.35), 2.0),
             OrbMode::Error => ((0.95, 0.35, 0.35), 0.0, 0.0),
         };
         let r = base_r * (1.0 + pulse as f32);
-        let col = |a: f32| Color {
-            r: rgb.0,
-            g: rgb.1,
-            b: rgb.2,
-            a,
+        let purple = (0.475f32, 0.341f32, 0.961f32);
+        let blue = (0.224f32, 0.545f32, 1.0f32);
+        let mix = |a: (f32, f32, f32), b: (f32, f32, f32), f: f32, alpha: f32| Color {
+            r: a.0 + (b.0 - a.0) * f,
+            g: a.1 + (b.1 - a.1) * f,
+            b: a.2 + (b.2 - a.2) * f,
+            a: alpha,
         };
-        // Outer glow layers.
+        // Outer glow, drifting toward purple at the edge.
         for (scale, alpha) in [(1.65f32, 0.05f32), (1.35, 0.10), (1.15, 0.16)] {
-            frame.fill(&Path::circle(center, r * scale), col(alpha));
+            frame.fill(&Path::circle(center, r * scale), mix(rgb, purple, 0.6, alpha));
         }
-        // Three orbiting blobs (out-of-phase drift, ChatGPT-orb style).
+        // Gradient body: concentric discs interpolating
+        // purple (outside) to blue (inside).
+        for i in 0..5 {
+            let f = i as f32 / 4.0;
+            let scale = 1.0 - f * 0.4;
+            frame.fill(&Path::circle(center, r * scale), mix(purple, blue, f, 0.85));
+        }
+        // Three orbiting blobs (out-of-phase drift), each
+        // tinted by its current position in the gradient.
         for i in 0..3 {
             let ang = t * 0.05 * speed + (i as f64) * 2.094;
             let off = iced::Vector::new(
@@ -959,10 +969,39 @@ impl Program<Message> for OrbProgram {
                 (ang.sin() * (r as f64 * 0.45)) as f32,
             );
             let c = center + off;
-            frame.fill(&Path::circle(c, r * 0.62), col(0.55));
+            let f = ((ang.sin() + 1.0) / 2.0) as f32;
+            frame.fill(&Path::circle(c, r * 0.62), mix(purple, blue, f, 0.5));
         }
-        // Core.
-        frame.fill(&Path::circle(center, r * 0.72), col(0.92));
+        // Bright core.
+        frame.fill(&Path::circle(center, r * 0.34), mix(rgb, (1.0, 1.0, 1.0), 0.55, 0.9));
+        // Thin outer rings; they breathe outward with voice level.
+        let ring_grow = if self.mode == OrbMode::Listening {
+            1.0 + self.level * 0.12
+        } else {
+            1.0
+        };
+        for (scale, alpha) in [(1.22f32, 0.35f32), (1.38, 0.18)] {
+            frame.stroke(
+                &Path::circle(center, r * scale * ring_grow),
+                iced::widget::canvas::Stroke::default()
+                    .with_color(mix(rgb, (0.66, 0.60, 1.0), 0.5, alpha))
+                    .with_width(1.5),
+            );
+        }
+        // Thinking: small particles travel around the orb.
+        if self.mode == OrbMode::Thinking {
+            for i in 0..5 {
+                let ang = t * 0.9 + (i as f64) * 1.2566;
+                let off = iced::Vector::new(
+                    (ang.cos() * (r as f64 * 1.3)) as f32,
+                    (ang.sin() * (r as f64 * 1.3)) as f32,
+                );
+                frame.fill(
+                    &Path::circle(center + off, 3.5),
+                    mix(rgb, (0.66, 0.60, 1.0), 0.4, 0.85),
+                );
+            }
+        }
         vec![frame.into_geometry()]
     }
 }
@@ -981,7 +1020,11 @@ fn orb_mode(state: &AppState) -> (OrbMode, f32) {
         }
         Status::Idle => {
             if state.playing.load(Ordering::SeqCst) {
-                (OrbMode::Speaking, 0.35)
+                #[cfg(feature = "mic")]
+                let lvl = crate::audio::playback_level();
+                #[cfg(not(feature = "mic"))]
+                let lvl = 0.35;
+                (OrbMode::Speaking, lvl)
             } else {
                 (OrbMode::Idle, 0.0)
             }
@@ -1189,7 +1232,9 @@ fn view(state: &AppState) -> Element<'_, Message> {
     let profile = state.current_profile();
     let (mode, level) = orb_mode(state);
     let (mode, level) = if state.playing.load(Ordering::SeqCst) {
-        (OrbMode::Speaking, level.max(0.3))
+        // Real playback RMS, with a floor so pauses between
+        // sentences don't flatline the orb.
+        (OrbMode::Speaking, if level < 0.05 { 0.3 } else { level })
     } else {
         (mode, level)
     };

@@ -391,6 +391,17 @@ pub fn output_device_names() -> Vec<String> {
 /// volume slider. Process-wide: one app, one output.
 static PLAYBACK_VOLUME_PCT: AtomicU32 = AtomicU32::new(100);
 
+/// Live playback level (milli-RMS of samples actually written
+/// to the output callback), read by the GUI orb's speaking
+/// animation. 0 when nothing is playing.
+#[cfg(feature = "mic")]
+static PLAYBACK_LEVEL_MILLI: AtomicU32 = AtomicU32::new(0);
+
+#[cfg(feature = "mic")]
+pub fn playback_level() -> f32 {
+    PLAYBACK_LEVEL_MILLI.load(Ordering::SeqCst) as f32 / 1000.0
+}
+
 /// Set playback volume, 0 (mute) to 100.
 pub fn set_playback_volume(pct: u32) {
     PLAYBACK_VOLUME_PCT.store(pct.min(100), Ordering::SeqCst);
@@ -443,8 +454,19 @@ pub fn play_pcm(
             &cfg,
             move |out: &mut [f32], _info: &cpal::OutputCallbackInfo| {
                 let mut guard = q.lock().unwrap_or_else(|e| e.into_inner());
+                let mut acc = 0.0f32;
+                let mut n = 0u32;
                 for slot in out.iter_mut() {
-                    *slot = guard.pop_front().unwrap_or(0.0);
+                    let v = guard.pop_front().unwrap_or(0.0);
+                    *slot = v;
+                    acc += v * v;
+                    n += 1;
+                }
+                if n > 0 {
+                    PLAYBACK_LEVEL_MILLI.store(
+                        ((acc / n as f32).sqrt() * 1000.0) as u32,
+                        Ordering::SeqCst,
+                    );
                 }
                 if guard.is_empty() {
                     if started {
@@ -471,9 +493,19 @@ pub fn play_pcm(
                     &cfg,
                     move |out: &mut [i16], _info: &cpal::OutputCallbackInfo| {
                         let mut guard = q.lock().unwrap_or_else(|e| e.into_inner());
+                        let mut acc = 0.0f32;
+                        let mut n = 0u32;
                         for slot in out.iter_mut() {
                             let v = guard.pop_front().unwrap_or(0.0).clamp(-1.0, 1.0);
                             *slot = (v * 32767.0) as i16;
+                            acc += v * v;
+                            n += 1;
+                        }
+                        if n > 0 {
+                            PLAYBACK_LEVEL_MILLI.store(
+                                ((acc / n as f32).sqrt() * 1000.0) as u32,
+                                Ordering::SeqCst,
+                            );
                         }
                         if guard.is_empty() {
                             if started {
@@ -497,9 +529,19 @@ pub fn play_pcm(
                     &cfg,
                     move |out: &mut [u16], _info: &cpal::OutputCallbackInfo| {
                         let mut guard = q.lock().unwrap_or_else(|e| e.into_inner());
+                        let mut acc = 0.0f32;
+                        let mut n = 0u32;
                         for slot in out.iter_mut() {
                             let v = guard.pop_front().unwrap_or(0.0).clamp(-1.0, 1.0);
                             *slot = ((v * 0.5 + 0.5) * 65535.0) as u16;
+                            acc += v * v;
+                            n += 1;
+                        }
+                        if n > 0 {
+                            PLAYBACK_LEVEL_MILLI.store(
+                                ((acc / n as f32).sqrt() * 1000.0) as u32,
+                                Ordering::SeqCst,
+                            );
                         }
                         if guard.is_empty() {
                             if started {
@@ -534,6 +576,7 @@ pub fn play_pcm(
         std::thread::sleep(Duration::from_millis(30));
     };
     playing.store(false, Ordering::SeqCst);
+    PLAYBACK_LEVEL_MILLI.store(0, Ordering::SeqCst);
     drop(stream);
     completed
 }
