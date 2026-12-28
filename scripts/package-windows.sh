@@ -170,7 +170,7 @@ cargo build --release -p speaking-partner-desktop \
   --target x86_64-pc-windows-gnu --features audiocpp,gpu,mic,gui || true
 
 echo "== pass 2: relink with the static archives rescanned"
-export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,--start-group -C link-arg=-l:libllama.a -C link-arg=-l:ggml.a -C link-arg=-l:ggml-base.a -C link-arg=-l:ggml-cpu.a -C link-arg=-l:ggml-vulkan.a -C link-arg=-l:libllama-common.a -C link-arg=-Wl,--end-group -C link-arg=-lmsvcrt -C link-arg=-lmingwex"
+export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,--start-group -C link-arg=-l:libllama.a -C link-arg=-l:ggml.a -C link-arg=-l:ggml-base.a -C link-arg=-l:ggml-cpu.a -C link-arg=-l:ggml-vulkan.a -C link-arg=-l:libllama-common.a -C link-arg=-Wl,--end-group -C link-arg=-lmsvcrt -C link-arg=-lmingwex -C link-arg=-static-libgcc -C link-arg=-static-libstdc++ -C link-arg=-lstdc++ -C link-arg=-lgomp -C link-arg=-lkernel32 -C link-arg=-ladvapi32"
 cargo build --release -p speaking-partner-desktop \
   --target x86_64-pc-windows-gnu --features audiocpp,gpu,mic,gui
 
@@ -184,6 +184,11 @@ rm -rf "$OUT"
 mkdir -p "$OUT/models" "$OUT/LICENSES"
 cp "$EXE" "$OUT/speaking-partner-desktop.exe"
 cp "$ADIR/pkg/libs/"*.dll "$OUT/"
+# safety net if anything still dynamically links the MinGW runtime
+for dll in libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll libgomp-1.dll; do
+  src="$("$CROSS_BIN/x86_64-w64-mingw32-gcc" -print-file-name="$dll")"
+  if [ -f "$src" ]; then cp "$src" "$OUT/"; echo "bundled mingw runtime: $dll"; fi
+done
 cp "$ADIR/pkg/LICENSE" "$OUT/LICENSES/audio.cpp-APACHE-2.0.txt"
 cp /usr/share/common-licenses/Apache-2.0 "$OUT/LICENSES/workspace-APACHE-2.0.txt" 2>/dev/null || true
 # ggml scores the variants it finds; x64 fits every x86_64 cpu, so
