@@ -1030,6 +1030,100 @@ fn voice_label(v: &speaking_partner_core::models::TtsVoice) -> String {
     }
 }
 
+/// Elevated control surface shared by buttons and pickers.
+const SP_ELEVATED: (u8, u8, u8) = (32, 34, 56);
+const SP_ELEVATED_HOVER: (u8, u8, u8) = (42, 44, 74);
+const SP_BORDER: (u8, u8, u8) = (46, 48, 84);
+
+fn app_button_style(
+    _theme: &Theme,
+    status: iced::widget::button::Status,
+) -> iced::widget::button::Style {
+    use iced::widget::button::Status;
+    let bg = match status {
+        Status::Hovered => SP_ELEVATED_HOVER,
+        Status::Pressed | Status::Disabled => (26, 27, 48),
+        Status::Active => SP_ELEVATED,
+    };
+    iced::widget::button::Style {
+        background: Some(iced::Background::Color(sp_color(bg.0, bg.1, bg.2))),
+        text_color: sp_color(241, 240, 250),
+        border: iced::Border::default()
+            .rounded(10)
+            .color(sp_color(SP_BORDER.0, SP_BORDER.1, SP_BORDER.2))
+            .width(1),
+        shadow: iced::Shadow::default(),
+        snap: true,
+    }
+}
+
+fn app_pick_style(
+    _theme: &Theme,
+    _status: iced::widget::pick_list::Status,
+) -> iced::widget::pick_list::Style {
+    iced::widget::pick_list::Style {
+        text_color: sp_color(241, 240, 250),
+        placeholder_color: sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2),
+        handle_color: sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2),
+        background: iced::Background::Color(sp_color(
+            SP_ELEVATED.0, SP_ELEVATED.1, SP_ELEVATED.2,
+        )),
+        border: iced::Border::default()
+            .rounded(10)
+            .color(sp_color(SP_BORDER.0, SP_BORDER.1, SP_BORDER.2))
+            .width(1),
+    }
+}
+
+fn app_slider_style(
+    _theme: &Theme,
+    _status: iced::widget::slider::Status,
+) -> iced::widget::slider::Style {
+    iced::widget::slider::Style {
+        rail: iced::widget::slider::Rail {
+            backgrounds: (
+                iced::Background::Color(sp_color(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2)),
+                iced::Background::Color(sp_color(SP_ELEVATED.0, SP_ELEVATED.1, SP_ELEVATED.2)),
+            ),
+            width: 6.0,
+            border: iced::Border::default().rounded(3),
+        },
+        handle: iced::widget::slider::Handle {
+            shape: iced::widget::slider::HandleShape::Circle { radius: 9.0 },
+            background: iced::Background::Color(Color::WHITE),
+            border_width: 2.0,
+            border_color: sp_color(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2),
+        },
+    }
+}
+
+fn card_style() -> container::Style {
+    container::Style {
+        background: Some(iced::Background::Color(sp_color(30, 31, 54))),
+        border: iced::Border::default()
+            .rounded(12)
+            .color(sp_color(42, 44, 74))
+            .width(1),
+        ..container::Style::default()
+    }
+}
+
+fn avatar(letter: &'static str, rgb: (u8, u8, u8)) -> Element<'static, Message> {
+    container(
+        text(letter)
+            .size(13)
+            .font(semibold())
+            .color(Color::WHITE),
+    )
+    .padding([6, 11])
+    .style(move |_| container::Style {
+        background: Some(iced::Background::Color(sp_color(rgb.0, rgb.1, rgb.2))),
+        border: iced::Border::default().rounded(50),
+        ..container::Style::default()
+    })
+    .into()
+}
+
 fn surface_style() -> container::Style {
     container::Style {
         background: Some(iced::Background::Color(sp_color(
@@ -1116,7 +1210,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
         text("●").size(12).color(dot),
         text(format!("Local · LLM: Gemma 4 E2B · TTS: {backend}")).size(13),
         Space::new().width(Length::Fill),
-        button("Settings").on_press(Message::ToggleSettings),
+        button("Settings").style(app_button_style).on_press(Message::ToggleSettings),
     ]
     .spacing(10)
     .align_y(iced::Alignment::Center)
@@ -1135,31 +1229,49 @@ fn view(state: &AppState) -> Element<'_, Message> {
     for line in &state.transcript {
         match line {
             Line::User(t, time) => lines.push(
-                column![
+                container(
                     row![
-                        text("You").size(12).font(semibold()).color(sp_color(SP_BLUE.0, SP_BLUE.1, SP_BLUE.2)),
-                        text(time.clone())
-                            .size(12)
-                            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                        avatar("Y", SP_BLUE),
+                        column![
+                            row![
+                                text("You").size(12).font(semibold()).color(sp_color(SP_BLUE.0, SP_BLUE.1, SP_BLUE.2)),
+                                text(time.clone())
+                                    .size(12)
+                                    .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                            ]
+                            .spacing(8),
+                            text(t).size(15),
+                        ]
+                        .spacing(SP_XS),
                     ]
-                    .spacing(8),
-                    text(t).size(15),
-                ]
-                .spacing(SP_XS)
+                    .spacing(12),
+                )
+                .padding(12)
+                .style(|_| card_style())
+                .width(Length::Fill)
                 .into(),
             ),
             Line::Partner(t, time) => lines.push(
-                column![
+                container(
                     row![
-                        text("AI").size(12).font(semibold()).color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)),
-                        text(time.clone())
-                            .size(12)
-                            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                        avatar("AI", SP_PURPLE),
+                        column![
+                            row![
+                                text("AI").size(12).font(semibold()).color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)),
+                                text(time.clone())
+                                    .size(12)
+                                    .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                            ]
+                            .spacing(8),
+                            text(t).size(15),
+                        ]
+                        .spacing(SP_XS),
                     ]
-                    .spacing(8),
-                    text(t).size(15),
-                ]
-                .spacing(SP_XS)
+                    .spacing(12),
+                )
+                .padding(12)
+                .style(|_| card_style())
+                .width(Length::Fill)
                 .into(),
             ),
             Line::Correction(t) => lines.push(
@@ -1190,9 +1302,13 @@ fn view(state: &AppState) -> Element<'_, Message> {
     )
     .padding([18, 64])
     .style(|_, _status| button::Style {
-        background: Some(iced::Background::Color(sp_color(
-            SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2,
-        ))),
+        background: Some(iced::Background::Gradient(
+            iced::gradient::Gradient::Linear(
+                iced::gradient::Linear::new(iced::Radians::PI / 4.0)
+                    .add_stop(0.0, sp_color(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2))
+                    .add_stop(1.0, sp_color(SP_BLUE.0, SP_BLUE.1, SP_BLUE.2)),
+            ),
+        )),
         text_color: Color::WHITE,
         border: iced::Border::default().rounded(50),
         shadow: iced::Shadow {
@@ -1255,12 +1371,13 @@ fn view(state: &AppState) -> Element<'_, Message> {
         row![
             text("Conversation").size(15).font(semibold()),
             Space::new().width(Length::Fill),
-            button("Export").on_press(Message::ExportTranscript),
+            button("Export").style(app_button_style).on_press(Message::ExportTranscript),
             button(if state.confirm_clear {
                 "Confirm clear?"
             } else {
                 "Clear"
             })
+            .style(app_button_style)
             .on_press(Message::ClearTranscript),
         ]
         .spacing(8)
@@ -1295,7 +1412,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
     side.push(
         labeled_row(
             "TTS Model",
-            pick_list(profile_labels, selected_profile, Message::ProfileChosen).into(),
+            pick_list(profile_labels, selected_profile, Message::ProfileChosen).style(app_pick_style).into(),
         )
         .into(),
     );
@@ -1303,7 +1420,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
     side.push(
         labeled_row(
             "Voice",
-            pick_list(voice_labels, selected_voice, Message::VoiceChosen).into(),
+            pick_list(voice_labels, selected_voice, Message::VoiceChosen).style(app_pick_style).into(),
         )
         .into(),
     );
@@ -1313,6 +1430,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
         } else {
             "Preview voice"
         })
+        .style(app_button_style)
         .on_press(Message::PreviewVoice)
         .width(Length::Fill)
         .into(),
@@ -1320,7 +1438,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
     side.push(
         row![
             label("Volume"),
-            slider(0.0f32..=100.0f32, state.volume as f32, Message::VolumeChanged).step(1.0f32),
+            slider(0.0f32..=100.0f32, state.volume as f32, Message::VolumeChanged).step(1.0f32).style(app_slider_style),
             text(format!("{}%", state.volume)).size(13),
         ]
         .spacing(8)
@@ -1335,7 +1453,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
                 MODE_LABELS.iter().map(|l| l.to_string()).collect::<Vec<_>>(),
                 Some(MODE_LABELS[state.mode_idx].to_string()),
                 Message::ModeChosen,
-            )
+            ).style(app_pick_style)
             .into(),
         )
         .into(),
@@ -1387,7 +1505,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
                 vec![backend_label(0), backend_label(1)],
                 Some(backend_label(state.backend_idx)),
                 Message::BackendChosen,
-            )
+            ).style(app_pick_style)
             .into(),
         )
         .into(),
@@ -1424,7 +1542,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
                 input_labels.clone(),
                 input_labels.get(state.input_idx).cloned(),
                 Message::InputChosen,
-            )
+            ).style(app_pick_style)
             .into(),
         )
         .into(),
@@ -1436,7 +1554,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
                 output_labels.clone(),
                 output_labels.get(state.output_idx).cloned(),
                 Message::OutputChosen,
-            )
+            ).style(app_pick_style)
             .into(),
         )
         .into(),
@@ -1450,6 +1568,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
     side.push(heading("Downloads").into());
     side.push(
         button("Download default voices (one-time, ~3.4 GiB)")
+            .style(app_button_style)
             .on_press(Message::DownloadModels)
             .width(Length::Fill)
             .into(),
@@ -1472,6 +1591,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
         for name in state.history_files.iter().take(5) {
             side.push(
                 button(text(name.as_str()).size(12))
+                    .style(app_button_style)
                     .on_press(Message::LoadHistory(name.clone()))
                     .width(Length::Fill)
                     .into(),
@@ -1508,6 +1628,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
         } else {
             "Show Settings"
         })
+        .style(app_button_style)
         .on_press(Message::ToggleSettings),
     ]
     .spacing(8)
