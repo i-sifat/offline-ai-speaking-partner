@@ -95,6 +95,10 @@ pub struct AppState {
     tick: u64,
     mic_flag: Arc<AtomicBool>,
     download_status: String,
+    // Engines take seconds to load; build once and reuse until
+    // the profile/backend changes or a fresh model download lands.
+    engine_built: bool,
+    engine_dirty: bool,
 }
 
 impl Default for AppState {
@@ -127,6 +131,8 @@ impl Default for AppState {
             tick: 0,
             mic_flag: Arc::new(AtomicBool::new(false)),
             download_status: String::new(),
+            engine_built: false,
+            engine_dirty: true,
         }
     }
 }
@@ -302,6 +308,8 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             for ev in drained {
                 match ev {
                     UiEvent::Ready => {
+                        state.engine_built = true;
+                        state.engine_dirty = false;
                         state.status = if state.mic_on {
                             Status::Listening
                         } else {
@@ -313,6 +321,7 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                     }
                     UiEvent::Events(events) => state.apply_events(events),
                     UiEvent::BuildError(e) => {
+                        state.engine_built = false;
                         state.status = Status::Error(e);
                         state.pending_turn = false;
                     }
@@ -320,6 +329,7 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                         state.download_status = line;
                     }
                     UiEvent::DownloadDone(msg) => {
+                        state.engine_dirty = true;
                         state.download_status = msg.clone();
                         state.transcript.push(Line::Note(msg));
                         state.cap_transcript();
@@ -343,8 +353,13 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             } else {
                 state.mic_flag = Arc::new(AtomicBool::new(true));
                 state.mic_on = true;
-                state.status = Status::Loading;
-                state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
+                if state.engine_built && !state.engine_dirty {
+                    // already loaded: listening right away, no wait
+                    state.status = Status::Listening;
+                } else {
+                    state.status = Status::Loading;
+                    state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
+                }
                 start_mic_thread(state);
             }
             Task::none()
@@ -361,6 +376,7 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             {
                 state.profile_idx = idx;
                 state.voice_idx = 0;
+                state.engine_dirty = true;
                 if state.mic_on {
                     state.status = Status::Loading;
                     state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
@@ -388,6 +404,7 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
         Message::BackendChosen(label) => {
             let idx = if label.starts_with("Vulkan") { 0 } else { 1 };
             state.backend_idx = idx;
+            state.engine_dirty = true;
             if state.mic_on {
                 state.status = Status::Loading;
                 state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
