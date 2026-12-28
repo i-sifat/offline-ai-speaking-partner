@@ -17,7 +17,7 @@
 use crate::engine_factory::{build_manager, EngineOptions};
 use crate::audio::MicCapture;
 use iced::widget::canvas::{Canvas, Frame, Geometry, Path, Program};
-use iced::widget::{button, checkbox, column, container, pick_list, row, scrollable, slider, text, Space};
+use iced::widget::{button, checkbox, column, container, pick_list, row, scrollable, slider, text, text_input, Space};
 use iced::{mouse, Color, Rectangle, Renderer, Theme};
 use iced::{Element, Length, Subscription, Task};
 mod settings;
@@ -52,6 +52,9 @@ enum Line {
 fn now_label() -> String {
     chrono::Local::now().format("%I:%M %p").to_string()
 }
+
+/// ~30 seconds of speech so a voice can really be judged.
+const PREVIEW_TEXT: &str = "Hello! This is a longer voice preview, so you can really hear how this voice sounds in conversation. Welcome to Speaking Partner, your offline English practice buddy. Take your time, speak naturally, and do not worry about making mistakes. I will listen carefully, answer you out loud, and quietly share a tip whenever it helps you sound more natural. Ready when you are. Whenever you are ready, tap the Talk button and say hello!";
 
 const MODE_LABELS: [&str; 3] = [
     "Free Conversation",
@@ -115,8 +118,13 @@ enum WorkerCmd {
     ),
     Audio(Vec<f32>),
     SetVoice(String),
-    /// Play a one-line TTS preview with the given options.
-    Preview(EngineOptions, Arc<AtomicBool>, Arc<AtomicBool>),
+    /// Speak the given text with the current voice (voice-picker
+    /// preview and per-message replay share this path).
+    PreviewText(String, EngineOptions, Arc<AtomicBool>, Arc<AtomicBool>),
+    /// One typed conversation turn (no mic involved).
+    TextTurn(String, EngineOptions, Arc<AtomicBool>, Arc<AtomicBool>),
+    /// Write the last reply's captured audio to a WAV file.
+    SaveLastAudio,
     StopPreview(Arc<AtomicBool>),
     /// Mic thread stopped itself (auto-listen off): sync the UI.
     MicStopped,
@@ -134,6 +142,10 @@ enum UiEvent {
     DownloadDone(String),
     DownloadError(String),
     PreviewDone(Result<(), String>),
+    /// Engines were built outside the Talk flow (typed turn or
+    /// preview): mark built without the "Ready" transcript note.
+    EngineReady,
+    NoticeLine(String),
     MicStopped,
 }
 
@@ -288,6 +300,8 @@ pub struct AppState {
     pending_backend: Option<usize>,
     settings_dirty: bool,
     last_save: std::time::Instant,
+    /// Typed-message composer contents.
+    draft: String,
     /// Last known window width; the settings sidebar
     /// auto-collapses below 1050px so the conversation
     /// area is never crushed.
@@ -423,6 +437,7 @@ impl Default for AppState {
             pending_backend: None,
             settings_dirty: false,
             last_save: std::time::Instant::now(),
+            draft: String::new(),
             win_w: 1220.0,
             sidebar_anim: 1.0,
             level_smooth: 0.0,
@@ -525,15 +540,34 @@ impl AppState {
     }
 }
 
+fn drain_capture(
+    captured: &Option<(Arc<std::sync::Mutex<Vec<f32>>>, Arc<std::sync::Mutex<u32>>)>,
+) -> (Vec<f32>, u32) {
+    match captured {
+        Some((samples, sr)) => {
+            let mut guard = samples.lock().unwrap_or_else(|e| e.into_inner());
+            let rate = *sr.lock().unwrap_or_else(|e| e.into_inner());
+            (std::mem::take(&mut *guard), if rate == 0 { 44_100 } else { rate })
+        }
+        None => (Vec::new(), 44_100),
+    }
+}
+
 fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiEvent>) {
     let mut manager: Option<ConversationManager> = None;
     let mut current_interrupt: Option<Arc<AtomicBool>> = None;
+    let mut captured: Option<(Arc<std::sync::Mutex<Vec<f32>>>, Arc<std::sync::Mutex<u32>>)> =
+        None;
+    let mut last_reply_audio: Vec<f32> = Vec::new();
+    let mut last_reply_sr: u32 = 44_100;
     loop {
         match cmd_rx.recv() {
             Ok(WorkerCmd::Build(opts, interrupt, playing)) => {
                 current_interrupt = Some(interrupt.clone());
-                match build_manager(&opts, Some((interrupt, playing, false))) {
-                    Ok((mut m, _cap, _sr, _p, _v)) => {
+                match build_manager(&opts, Some((interrupt, playing, true))) {
+                    Ok((mut m, cap, sr, _p, _v)) => {
+                        captured = Some((cap, sr));
+                        let _ = drain_capture(&captured);
                         let _ = m.start_session();
                         manager = Some(m);
                         let _ = event_tx.send(UiEvent::Ready);
@@ -562,6 +596,11 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                     if std::env::var_os("SPEAKING_PARTNER_DEBUG").is_some() {
                         eprintln!("[gui] turn events: {}", events.len());
                     }
+                    let (audio, sr) = drain_capture(&captured);
+                    if !audio.is_empty() {
+                        last_reply_audio = audio;
+                        last_reply_sr = sr;
+                    }
                     let _ = event_tx.send(UiEvent::Events(events));
                 }
             }
@@ -580,15 +619,17 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                     }
                 }
             }
-            Ok(WorkerCmd::Preview(opts, interrupt, playing)) => {
+            Ok(WorkerCmd::PreviewText(text, opts, interrupt, playing)) => {
                 interrupt.store(false, Ordering::SeqCst);
                 if manager.is_none() {
-                    match build_manager(&opts, Some((interrupt.clone(), playing.clone(), false))) {
-                        Ok((m, _cap, _sr, _p, _v)) => {
+                    match build_manager(&opts, Some((interrupt.clone(), playing.clone(), true))) {
+                        Ok((m, cap, sr, _p, _v)) => {
+                            captured = Some((cap, sr));
                             let mut m = m;
                             let _ = m.start_session();
                             manager = Some(m);
                             current_interrupt = Some(interrupt.clone());
+                            let _ = event_tx.send(UiEvent::EngineReady);
                         }
                         Err(e) => {
                             let _ = event_tx.send(UiEvent::PreviewDone(Err(e)));
@@ -597,12 +638,69 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                     }
                 }
                 let result = match manager.as_mut() {
-                    Some(mgr) => mgr.preview_speech(
-                        "Hello! This is a longer voice preview, so you can really hear how this voice sounds in conversation.                          Welcome to Speaking Partner, your offline English practice buddy.                          Take your time, speak naturally, and do not worry about making mistakes.                          I will listen carefully, answer you out loud, and quietly share a tip whenever it helps you sound more natural.                          Ready when you are. Whenever you are ready, tap the Talk button and say hello!",
-                    ),
+                    Some(mgr) => mgr.preview_speech(&text),
                     None => Err("no engine loaded".to_string()),
                 };
+                let (audio, sr) = drain_capture(&captured);
+                if result.is_ok() && !audio.is_empty() {
+                    last_reply_audio = audio;
+                    last_reply_sr = sr;
+                }
                 let _ = event_tx.send(UiEvent::PreviewDone(result));
+            }
+            Ok(WorkerCmd::TextTurn(text, opts, interrupt, playing)) => {
+                interrupt.store(false, Ordering::SeqCst);
+                if manager.is_none() {
+                    match build_manager(&opts, Some((interrupt.clone(), playing.clone(), true))) {
+                        Ok((m, cap, sr, _p, _v)) => {
+                            captured = Some((cap, sr));
+                            let mut m = m;
+                            let _ = m.start_session();
+                            manager = Some(m);
+                            current_interrupt = Some(interrupt.clone());
+                            let _ = event_tx.send(UiEvent::EngineReady);
+                        }
+                        Err(e) => {
+                            let _ = event_tx.send(UiEvent::BuildError(e));
+                            continue;
+                        }
+                    }
+                }
+                if let Some(mgr) = manager.as_mut() {
+                    let flag = current_interrupt.clone();
+                    let events = mgr.process_text_turn(&text, &move || {
+                        flag.as_ref()
+                            .map(|f| f.load(Ordering::SeqCst))
+                            .unwrap_or(false)
+                    });
+                    let (audio, sr) = drain_capture(&captured);
+                    if !audio.is_empty() {
+                        last_reply_audio = audio;
+                        last_reply_sr = sr;
+                    }
+                    let _ = event_tx.send(UiEvent::Events(events));
+                }
+            }
+            Ok(WorkerCmd::SaveLastAudio) => {
+                if last_reply_audio.is_empty() {
+                    let _ = event_tx.send(UiEvent::NoticeLine(
+                        "No reply audio yet — have a conversation first.".to_string(),
+                    ));
+                } else {
+                    let dir = downloads_dir().join("speaking-partner-replies");
+                    let _ = std::fs::create_dir_all(&dir);
+                    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+                    let path = dir.join(format!("reply-{stamp}.wav"));
+                    let msg = match crate::wav::write_wav_pcm16(
+                        &path,
+                        &last_reply_audio,
+                        last_reply_sr,
+                    ) {
+                        Ok(()) => format!("Saved reply audio to {}", path.display()),
+                        Err(e) => format!("Could not save audio: {e}"),
+                    };
+                    let _ = event_tx.send(UiEvent::NoticeLine(msg));
+                }
             }
             Ok(WorkerCmd::SetMode(mode)) => {
                 if let Some(mgr) = manager.as_mut() {
@@ -637,6 +735,10 @@ enum Message {
     InputChosen(String),
     OutputChosen(String),
     PreviewVoice,
+    ReplayText(String),
+    DraftChanged(String),
+    SendText,
+    SaveAudio,
     ExportTranscript,
     ClearTranscript,
     ClearCancel,
@@ -786,6 +888,14 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                         if state.status == Status::Error(String::new()) {
                             state.status = Status::Idle;
                         }
+                    }
+                    UiEvent::EngineReady => {
+                        state.engine_built = true;
+                        state.engine_dirty = false;
+                    }
+                    UiEvent::NoticeLine(msg) => {
+                        state.transcript.push(Line::Note(msg));
+                        state.cap_transcript();
                     }
                     UiEvent::PreviewDone(result) => {
                         state.previewing = false;
@@ -1042,10 +1152,42 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             }
             Task::none()
         }
+        Message::ReplayText(text) => {
+            state.send(WorkerCmd::PreviewText(
+                text,
+                state.engine_options(),
+                state.interrupt.clone(),
+                state.playing.clone(),
+            ));
+            Task::none()
+        }
+        Message::DraftChanged(v) => {
+            state.draft = v;
+            Task::none()
+        }
+        Message::SendText => {
+            let text = state.draft.trim().to_string();
+            if !text.is_empty() {
+                state.draft.clear();
+                state.pending_turn = true;
+                state.send(WorkerCmd::TextTurn(
+                    text,
+                    state.engine_options(),
+                    state.interrupt.clone(),
+                    state.playing.clone(),
+                ));
+            }
+            Task::none()
+        }
+        Message::SaveAudio => {
+            state.send(WorkerCmd::SaveLastAudio);
+            Task::none()
+        }
         Message::PreviewVoice => {
             if !state.previewing {
                 state.previewing = true;
-                state.send(WorkerCmd::Preview(
+                state.send(WorkerCmd::PreviewText(
+                    PREVIEW_TEXT.to_string(),
                     state.engine_options(),
                     state.interrupt.clone(),
                     state.playing.clone(),
@@ -1799,6 +1941,11 @@ fn view(state: &AppState) -> Element<'_, Message> {
                         .spacing(8)
                         .into(),
                         text(at).size(15).into(),
+                        button(text("Replay").size(12))
+                            .style(app_button_style)
+                            .padding([6, 12])
+                            .on_press(Message::ReplayText(at.clone()))
+                            .into(),
                     ];
                     idx += 1;
                     if let Some(Line::Correction(tip)) = state.transcript.get(idx) {
@@ -1927,6 +2074,21 @@ fn view(state: &AppState) -> Element<'_, Message> {
             .align_y(iced::Alignment::Center)
             .into(),
     );
+    left.push(
+        row![
+            text_input("Type a message…", &state.draft)
+                .on_input(Message::DraftChanged)
+                .on_submit(Message::SendText)
+                .padding([12, 16])
+                .width(Length::Fill),
+            button(text("Send").size(15).color(Color::WHITE))
+                .style(crate::theme::primary_button_style)
+                .padding([12, 22])
+                .on_press(Message::SendText),
+        ]
+        .spacing(8)
+        .into(),
+    );
     if !state.download_status.is_empty() {
         left.push(
             container(
@@ -1975,6 +2137,10 @@ fn view(state: &AppState) -> Element<'_, Message> {
             button("Export")
                 .style(app_button_style)
                 .on_press(Message::ExportTranscript)
+                .into(),
+            button("Save audio")
+                .style(app_button_style)
+                .on_press(Message::SaveAudio)
                 .into(),
             button("Clear")
                 .style(app_button_style)

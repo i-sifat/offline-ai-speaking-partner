@@ -247,6 +247,53 @@ impl ConversationManager {
             }
         }
 
+        self.continue_turn(transcript, scored, should_interrupt, &mut events);
+        events
+    }
+
+    /// One typed turn: same reply/speak path as a spoken turn,
+    /// without ASR or pronunciation scoring (there is no audio).
+    /// `text` is trimmed; blank input is an `empty_turn` error.
+    pub fn process_text_turn(
+        &mut self,
+        text: &str,
+        should_interrupt: &dyn Fn() -> bool,
+    ) -> Vec<SessionEvent> {
+        let mut events = Vec::new();
+        if self.state != SessionState::Listening {
+            events.push(SessionEvent::Error {
+                code: "wrong_state".to_string(),
+                message: format!(
+                    "process_text_turn requires Listening state, current state is {:?}",
+                    self.state
+                ),
+            });
+            return events;
+        }
+        let text = text.trim();
+        if text.is_empty() {
+            events.push(SessionEvent::Error {
+                code: "empty_turn".to_string(),
+                message: "Type a message first.".to_string(),
+            });
+            return events;
+        }
+        events.push(SessionEvent::FinalTranscript {
+            text: text.to_string(),
+        });
+        self.continue_turn(text.to_string(), None, should_interrupt, &mut events);
+        events
+    }
+
+    /// Steps 3-6 shared by spoken and typed turns: LLM reply,
+    /// sentence-by-sentence speech, corrections, persist+remember.
+    fn continue_turn(
+        &mut self,
+        transcript: String,
+        scored: Option<PronunciationResult>,
+        should_interrupt: &dyn Fn() -> bool,
+        events: &mut Vec<SessionEvent>,
+    ) {
         // 3) LLM reply (streaming deltas become events).
         self.state = SessionState::Thinking;
         let messages = self.build_messages(&transcript);
@@ -266,7 +313,7 @@ impl ConversationManager {
                         message: e.message,
                     });
                     self.state = SessionState::Listening;
-                    return events;
+                    return;
                 }
             }
         }
@@ -347,7 +394,6 @@ impl ConversationManager {
         }
 
         self.state = SessionState::Listening;
-        events
     }
 
     pub fn turn_count(&self) -> usize {
@@ -474,6 +520,44 @@ mod tests {
             mgr.config().mode,
             crate::config::ConversationMode::Interview
         );
+    }
+
+    #[test]
+    fn text_turn_replies_without_audio() {
+        let mut mgr = manager(
+            "unused asr text",
+            &["Typed hello to you too."],
+            FakePronunciation::default(),
+            CorrectionPolicy::Off,
+        );
+        let _ = mgr.start_session();
+        let events = mgr.process_text_turn("  hello there  ", &|| false);
+        assert!(matches!(
+            &events[0],
+            SessionEvent::FinalTranscript { text } if text == "hello there"
+        ));
+        assert!(events
+            .iter()
+            .any(|e| matches!(e, SessionEvent::SentenceSpoken { .. })));
+        assert_eq!(mgr.state(), SessionState::Listening);
+        assert_eq!(mgr.turn_count(), 1);
+    }
+
+    #[test]
+    fn text_turn_rejects_blank_input() {
+        let mut mgr = manager(
+            "unused",
+            &[],
+            FakePronunciation::default(),
+            CorrectionPolicy::Off,
+        );
+        let _ = mgr.start_session();
+        let events = mgr.process_text_turn("   ", &|| false);
+        assert!(matches!(
+            &events[0],
+            SessionEvent::Error { code, .. } if code == "empty_turn"
+        ));
+        assert_eq!(mgr.turn_count(), 0);
     }
 
     #[test]
