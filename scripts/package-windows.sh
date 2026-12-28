@@ -105,6 +105,8 @@ ln -sfn "$HOST_GLSLC" "$WSDK/Bin/glslc"
 PATH="$CROSS_BIN:$MINGW_USR_BIN:/usr/bin:/bin" x86_64-w64-mingw32-dlltool \
   -d "$WSDK/Lib/vulkan-1.def" -l "$WSDK/Lib/libvulkan-1.a" -D vulkan-1.dll
 cp "$WSDK/Lib/libvulkan-1.a" "$WSDK/Lib/vulkan-1.lib"
+# the final relink asks for -lvulkan, which wants this exact name
+cp "$WSDK/Lib/libvulkan-1.a" "$WSDK/Lib/libvulkan.a"
 
 # keep the cross-bin on PATH ahead of /usr/bin
 export PATH="/tmp/opencode/mingw-wrap:$PATH"
