@@ -25,6 +25,11 @@ pub struct EngineOptions {
     pub llm_model: Option<String>,
     pub llm_threads: i32,
     pub threads: i32,
+    /// LLM sampling (Advanced settings; defaults match the
+    /// measured conversation tuning).
+    pub temperature: f32,
+    pub top_k: i32,
+    pub ctx_len: u32,
 }
 
 /// Default engine threads. Generation on Zen 2 measured best at 4
@@ -102,6 +107,9 @@ impl Default for EngineOptions {
             llm_model: None,
             llm_threads: threads,
             threads,
+            temperature: 0.7,
+            top_k: 40,
+            ctx_len: 4096,
         }
     }
 }
@@ -231,7 +239,16 @@ fn build_llm(
     let path = model_path(&opts.models_root, "models", file);
     let gpu_layers = if opts.llm_backend == "vulkan" { 1000 } else { 0 };
     let llm = LlamaCppEngine::load_full(
-        &path, 4096, opts.llm_threads, 280, gpu_layers, 0.7, 40, 0.92, 1234, true,
+        &path,
+        opts.ctx_len,
+        opts.llm_threads,
+        280,
+        gpu_layers,
+        opts.temperature,
+        opts.top_k,
+        0.92,
+        1234,
+        true,
     )
     .map_err(|e| format!("load LLM ({}): {}{}", path.display(), e.message, MODEL_HINT))?;
     Ok(Box::new(llm))

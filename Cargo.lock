@@ -3553,6 +3553,8 @@ dependencies = [
  "chrono",
  "cpal",
  "iced",
+ "serde",
+ "serde_json",
  "speaking-partner-core",
  "speaking-partner-engines-desktop",
  "ureq",

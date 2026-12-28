@@ -20,7 +20,12 @@ use iced::widget::canvas::{Canvas, Frame, Geometry, Path, Program};
 use iced::widget::{button, checkbox, column, container, pick_list, row, scrollable, slider, text, Space};
 use iced::{mouse, Color, Rectangle, Renderer, Theme};
 use iced::{Element, Length, Subscription, Task};
+mod settings;
+
 use speaking_partner_core::config::{AccentProfile, ConversationMode};
+
+use crate::theme::{app_button_style, app_pick_style, app_slider_style, card_style};
+use crate::theme::panel_style as surface_style;
 use speaking_partner_core::conversation::ConversationManager;
 use speaking_partner_core::events::SessionEvent;
 use speaking_partner_core::models::{tts_profiles, TtsProfile};
@@ -104,6 +109,7 @@ enum WorkerCmd {
     SetVoice(String),
     /// Play a one-line TTS preview with the given options.
     Preview(EngineOptions, Arc<AtomicBool>, Arc<AtomicBool>),
+    StopPreview(Arc<AtomicBool>),
     /// Mic thread stopped itself (auto-listen off): sync the UI.
     MicStopped,
     SetMode(ConversationMode),
@@ -121,6 +127,101 @@ enum UiEvent {
     DownloadError(String),
     PreviewDone(Result<(), String>),
     MicStopped,
+}
+
+/// User preferences persisted between runs (JSON in the
+/// user config dir). Loaded at startup, saved (debounced)
+/// after any settings change. See `save_persisted`.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct PersistedSettings {
+    llm_model: Option<String>,
+    tts_profile: Option<String>,
+    voice_id: Option<String>,
+    volume: u32,
+    auto_listen: bool,
+    backend_idx: usize,
+    mode_idx: usize,
+    input_device: Option<String>,
+    output_device: Option<String>,
+    settings_tab: u8,
+    temperature: f32,
+    top_k: u32,
+    ctx_len: u32,
+    debug_logging: bool,
+}
+
+impl Default for PersistedSettings {
+    fn default() -> Self {
+        Self {
+            llm_model: None,
+            tts_profile: None,
+            voice_id: None,
+            volume: 80,
+            auto_listen: true,
+            backend_idx: 0,
+            mode_idx: 0,
+            input_device: None,
+            output_device: None,
+            settings_tab: 0,
+            temperature: 0.7,
+            top_k: 40,
+            ctx_len: 4096,
+            debug_logging: false,
+        }
+    }
+}
+
+fn persisted_path() -> PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| !p.as_os_str().is_empty())
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(|h| PathBuf::from(h).join(".config"))
+        })
+        .unwrap_or_else(|| PathBuf::from(".config"));
+    base.join("speaking-partner").join("settings.json")
+}
+
+fn load_persisted() -> PersistedSettings {
+    std::fs::read_to_string(persisted_path())
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn save_persisted(state: &AppState) {
+    let data = PersistedSettings {
+        llm_model: state.llm_files.get(state.llm_idx).cloned(),
+        tts_profile: Some(state.current_profile().id.clone()),
+        voice_id: Some(state.current_voice_id()),
+        volume: state.volume,
+        auto_listen: state.auto_listen,
+        backend_idx: state.backend_idx,
+        mode_idx: state.mode_idx,
+        input_device: if state.input_idx == 0 {
+            None
+        } else {
+            state.input_names.get(state.input_idx - 1).cloned()
+        },
+        output_device: if state.output_idx == 0 {
+            None
+        } else {
+            state.output_names.get(state.output_idx - 1).cloned()
+        },
+        settings_tab: state.settings_tab,
+        temperature: state.temperature,
+        top_k: state.top_k,
+        ctx_len: state.ctx_len,
+        debug_logging: state.debug_logging,
+    };
+    let path = persisted_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(text) = serde_json::to_string_pretty(&data) {
+        let _ = std::fs::write(&path, text);
+    }
 }
 
 pub struct AppState {
@@ -171,6 +272,14 @@ pub struct AppState {
     /// Installed LLM GGUF filenames (picker in AI Model).
     llm_files: Vec<String>,
     llm_idx: usize,
+    temperature: f32,
+    top_k: u32,
+    ctx_len: u32,
+    debug_logging: bool,
+    /// Backend switch waiting for confirmation (mic live).
+    pending_backend: Option<usize>,
+    settings_dirty: bool,
+    last_save: std::time::Instant,
     /// Last known window width; the settings sidebar
     /// auto-collapses below 1050px so the conversation
     /// area is never crushed.
@@ -185,21 +294,49 @@ pub struct AppState {
 
 impl Default for AppState {
     fn default() -> Self {
+        let persisted = load_persisted();
         let profiles = tts_profiles();
-        let profile_idx = profiles
-            .iter()
-            .position(|p| p.id == "supertonic_gguf")
+        let profile_idx = persisted
+            .tts_profile
+            .as_deref()
+            .and_then(|id| profiles.iter().position(|p| p.id == id))
+            .or_else(|| profiles.iter().position(|p| p.id == "supertonic_gguf"))
             .unwrap_or(0);
         // Bounded channels: a fast mic producer must not queue
         // unbounded audio ahead of a slow worker (RAM growth).
         let (cmd_tx, cmd_rx) = mpsc::sync_channel::<WorkerCmd>(16);
         let (event_tx, event_rx) = mpsc::sync_channel::<UiEvent>(64);
         std::thread::spawn(move || worker_loop(cmd_rx, event_tx));
-        let voice_idx = profiles[profile_idx]
-            .voices
-            .iter()
-            .position(|v| v.id == profiles[profile_idx].default_voice)
+        let voice_idx = persisted
+            .voice_id
+            .as_deref()
+            .and_then(|id| {
+                profiles[profile_idx]
+                    .voices
+                    .iter()
+                    .position(|v| v.id == id)
+            })
+            .or_else(|| {
+                profiles[profile_idx]
+                    .voices
+                    .iter()
+                    .position(|v| v.id == profiles[profile_idx].default_voice)
+            })
             .unwrap_or(0);
+        let llm_files = scan_llms(&models_root());
+        let llm_idx = persisted
+            .llm_model
+            .as_deref()
+            .and_then(|f| llm_files.iter().position(|x| x == f))
+            .unwrap_or(0);
+        #[cfg(feature = "mic")]
+        {
+            crate::audio::set_input_device(persisted.input_device.clone());
+            crate::audio::set_output_device(persisted.output_device.clone());
+        }
+        if persisted.debug_logging {
+            std::env::set_var("SPEAKING_PARTNER_DEBUG", "1");
+        }
         Self {
             status: Status::Idle,
             transcript: Vec::new(),
@@ -230,10 +367,28 @@ impl Default for AppState {
             output_names: crate::audio::output_device_names(),
             #[cfg(not(feature = "mic"))]
             output_names: Vec::new(),
-            input_idx: 0,
-            output_idx: 0,
-            auto_listen: true,
-            auto_listen_flag: Arc::new(AtomicBool::new(true)),
+            input_idx: persisted
+                .input_device
+                .as_deref()
+                .and_then(|n| {
+                    crate::audio::input_device_names()
+                        .iter()
+                        .position(|d| d == n)
+                        .map(|i| i + 1)
+                })
+                .unwrap_or(0),
+            output_idx: persisted
+                .output_device
+                .as_deref()
+                .and_then(|n| {
+                    crate::audio::output_device_names()
+                        .iter()
+                        .position(|d| d == n)
+                        .map(|i| i + 1)
+                })
+                .unwrap_or(0),
+            auto_listen: persisted.auto_listen,
+            auto_listen_flag: Arc::new(AtomicBool::new(persisted.auto_listen)),
             clear_phase: 0,
             clear_started: std::time::Instant::now(),
             notice: None,
@@ -242,8 +397,23 @@ impl Default for AppState {
             mode_idx: 0,
             vocab: Vec::new(),
             history_files: scan_history(),
-            llm_files: scan_llms(&models_root()),
-            llm_idx: 0,
+            llm_files,
+            llm_idx,
+            temperature: if persisted.temperature > 0.0 {
+                persisted.temperature
+            } else {
+                0.7
+            },
+            top_k: if persisted.top_k == 0 { 40 } else { persisted.top_k },
+            ctx_len: if persisted.ctx_len == 0 {
+                4096
+            } else {
+                persisted.ctx_len
+            },
+            debug_logging: persisted.debug_logging,
+            pending_backend: None,
+            settings_dirty: false,
+            last_save: std::time::Instant::now(),
             win_w: 1220.0,
             sidebar_anim: 1.0,
             level_smooth: 0.0,
@@ -274,6 +444,9 @@ impl AppState {
             tts_backend: backend.to_string(),
             llm_backend: backend.to_string(),
             llm_model: self.llm_files.get(self.llm_idx).cloned(),
+            temperature: self.temperature,
+            top_k: self.top_k as i32,
+            ctx_len: self.ctx_len,
             models_root: models_root(),
             ..EngineOptions::default()
         }
@@ -362,11 +535,13 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                 }
             }
             Ok(WorkerCmd::Audio(samples)) => {
-                eprintln!(
-                    "[gui] audio segment: {} samples ({:.1}s)",
-                    samples.len(),
-                    samples.len() as f32 / 16_000.0
-                );
+                if std::env::var_os("SPEAKING_PARTNER_DEBUG").is_some() {
+                    eprintln!(
+                        "[gui] audio segment: {} samples ({:.1}s)",
+                        samples.len(),
+                        samples.len() as f32 / 16_000.0
+                    );
+                }
                 if let Some(mgr) = manager.as_mut() {
                     let flag = current_interrupt.clone();
                     if let Some(f) = &flag {
@@ -375,7 +550,9 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                     let events = mgr.process_turn(&samples, &move || {
                         flag.as_ref().map(|f| f.load(Ordering::SeqCst)).unwrap_or(false)
                     });
-                    eprintln!("[gui] turn events: {}", events.len());
+                    if std::env::var_os("SPEAKING_PARTNER_DEBUG").is_some() {
+                        eprintln!("[gui] turn events: {}", events.len());
+                    }
                     let _ = event_tx.send(UiEvent::Events(events));
                 }
             }
@@ -423,6 +600,9 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                     mgr.set_mode(mode);
                 }
             }
+            Ok(WorkerCmd::StopPreview(flag)) => {
+                flag.store(true, Ordering::SeqCst);
+            }
             Ok(WorkerCmd::MicStopped) => {
                 let _ = event_tx.send(UiEvent::MicStopped);
             }
@@ -455,6 +635,13 @@ enum Message {
     ModeChosen(String),
     LlmChosen(String),
     SettingsTab(u8),
+    TemperatureChanged(f32),
+    TopKChanged(f32),
+    CtxLenChosen(String),
+    DebugLoggingChanged(bool),
+    StopPreview,
+    BackendConfirmYes,
+    BackendConfirmNo,
     LocalInfoPressed,
     LoadHistory(String),
     EscapePressed,
@@ -471,6 +658,26 @@ fn backend_label(idx: usize) -> String {
 }
 
 fn update(state: &mut AppState, message: Message) -> Task<Message> {
+    if matches!(
+        message,
+        Message::ProfileChosen(_)
+            | Message::VoiceChosen(_)
+            | Message::LlmChosen(_)
+            | Message::ModeChosen(_)
+            | Message::VolumeChanged(_)
+            | Message::AutoListenChanged(_)
+            | Message::BackendChosen(_)
+            | Message::BackendConfirmYes
+            | Message::InputChosen(_)
+            | Message::OutputChosen(_)
+            | Message::SettingsTab(_)
+            | Message::TemperatureChanged(_)
+            | Message::TopKChanged(_)
+            | Message::CtxLenChosen(_)
+            | Message::DebugLoggingChanged(_)
+    ) {
+        state.settings_dirty = true;
+    }
     match message {
         Message::Poll => {
             state.tick += 1;
@@ -486,6 +693,11 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                 } else {
                     (state.sidebar_anim - step).max(target)
                 };
+            }
+            if state.settings_dirty && state.last_save.elapsed().as_millis() >= 800 {
+                save_persisted(state);
+                state.settings_dirty = false;
+                state.last_save = std::time::Instant::now();
             }
             if state.clear_phase == 2 && state.clear_started.elapsed().as_millis() >= 600 {
                 state.transcript.clear();
@@ -652,6 +864,51 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                 "Everything runs locally — no cloud, no telemetry.".to_string(),
                 std::time::Instant::now(),
             ));
+            Task::none()
+        }
+        Message::TemperatureChanged(v) => {
+            state.temperature = v.clamp(0.0, 2.0);
+            state.engine_dirty = true;
+            Task::none()
+        }
+        Message::TopKChanged(v) => {
+            state.top_k = (v.round() as u32).clamp(1, 200);
+            state.engine_dirty = true;
+            Task::none()
+        }
+        Message::CtxLenChosen(label) => {
+            if let Ok(n) = label.parse::<u32>() {
+                state.ctx_len = n;
+                state.engine_dirty = true;
+            }
+            Task::none()
+        }
+        Message::DebugLoggingChanged(on) => {
+            state.debug_logging = on;
+            if on {
+                std::env::set_var("SPEAKING_PARTNER_DEBUG", "1");
+            } else {
+                std::env::remove_var("SPEAKING_PARTNER_DEBUG");
+            }
+            Task::none()
+        }
+        Message::StopPreview => {
+            state.send(WorkerCmd::StopPreview(state.interrupt.clone()));
+            Task::none()
+        }
+        Message::BackendConfirmYes => {
+            if let Some(idx) = state.pending_backend.take() {
+                state.backend_idx = idx;
+                state.engine_dirty = true;
+                if state.mic_on {
+                    state.status = Status::Loading;
+                    state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
+                }
+            }
+            Task::none()
+        }
+        Message::BackendConfirmNo => {
+            state.pending_backend = None;
             Task::none()
         }
         Message::LlmChosen(label) => {
@@ -864,11 +1121,16 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
         }
         Message::BackendChosen(label) => {
             let idx = if label.starts_with("Vulkan") { 0 } else { 1 };
-            state.backend_idx = idx;
-            state.engine_dirty = true;
-            if state.mic_on {
-                state.status = Status::Loading;
-                state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
+            if state.mic_on && idx != state.backend_idx {
+                // switching backend reloads the engines: ask first
+                state.pending_backend = Some(idx);
+            } else {
+                state.backend_idx = idx;
+                state.engine_dirty = true;
+                if state.mic_on {
+                    state.status = Status::Loading;
+                    state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
+                }
             }
             Task::none()
         }
@@ -1299,79 +1561,6 @@ const SP_ELEVATED: (u8, u8, u8) = (32, 34, 56);
 const SP_ELEVATED_HOVER: (u8, u8, u8) = (42, 44, 74);
 const SP_BORDER: (u8, u8, u8) = (46, 48, 84);
 
-fn app_button_style(
-    _theme: &Theme,
-    status: iced::widget::button::Status,
-) -> iced::widget::button::Style {
-    use iced::widget::button::Status;
-    let bg = match status {
-        Status::Hovered => SP_ELEVATED_HOVER,
-        Status::Pressed | Status::Disabled => (26, 27, 48),
-        Status::Active => SP_ELEVATED,
-    };
-    iced::widget::button::Style {
-        background: Some(iced::Background::Color(sp_color(bg.0, bg.1, bg.2))),
-        text_color: sp_color(241, 240, 250),
-        border: iced::Border::default()
-            .rounded(10)
-            .color(sp_color(SP_BORDER.0, SP_BORDER.1, SP_BORDER.2))
-            .width(1),
-        shadow: iced::Shadow::default(),
-        snap: true,
-    }
-}
-
-fn app_pick_style(
-    _theme: &Theme,
-    _status: iced::widget::pick_list::Status,
-) -> iced::widget::pick_list::Style {
-    iced::widget::pick_list::Style {
-        text_color: sp_color(241, 240, 250),
-        placeholder_color: sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2),
-        handle_color: sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2),
-        background: iced::Background::Color(sp_color(
-            SP_ELEVATED.0, SP_ELEVATED.1, SP_ELEVATED.2,
-        )),
-        border: iced::Border::default()
-            .rounded(10)
-            .color(sp_color(SP_BORDER.0, SP_BORDER.1, SP_BORDER.2))
-            .width(1),
-    }
-}
-
-fn app_slider_style(
-    _theme: &Theme,
-    _status: iced::widget::slider::Status,
-) -> iced::widget::slider::Style {
-    iced::widget::slider::Style {
-        rail: iced::widget::slider::Rail {
-            backgrounds: (
-                iced::Background::Color(sp_color(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2)),
-                iced::Background::Color(sp_color(SP_ELEVATED.0, SP_ELEVATED.1, SP_ELEVATED.2)),
-            ),
-            width: 6.0,
-            border: iced::Border::default().rounded(3),
-        },
-        handle: iced::widget::slider::Handle {
-            shape: iced::widget::slider::HandleShape::Circle { radius: 9.0 },
-            background: iced::Background::Color(Color::WHITE),
-            border_width: 2.0,
-            border_color: sp_color(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2),
-        },
-    }
-}
-
-fn card_style() -> container::Style {
-    container::Style {
-        background: Some(iced::Background::Color(sp_color(30, 31, 54))),
-        border: iced::Border::default()
-            .rounded(16)
-            .color(sp_color(42, 44, 74))
-            .width(1),
-        ..container::Style::default()
-    }
-}
-
 fn avatar(letter: &'static str, rgb: (u8, u8, u8)) -> Element<'static, Message> {
     container(
         text(letter)
@@ -1388,20 +1577,6 @@ fn avatar(letter: &'static str, rgb: (u8, u8, u8)) -> Element<'static, Message> 
     .into()
 }
 
-fn surface_style() -> container::Style {
-    container::Style {
-        background: Some(iced::Background::Color(sp_color(
-            SP_SURFACE.0, SP_SURFACE.1, SP_SURFACE.2,
-        ))),
-        border: iced::Border::default()
-            .rounded(14)
-            .color(sp_color(38, 40, 64))
-            .width(1),
-        ..container::Style::default()
-    }
-}
-
-/// (big status, small instruction, dot color)
 fn status_texts(state: &AppState) -> (String, String, Color) {
     let muted = sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2);
     let _ = muted;
@@ -1437,92 +1612,6 @@ fn status_texts(state: &AppState) -> (String, String, Color) {
             }
         }
     }
-}
-
-/// Label above a full-width control (pickers in the sidebar):
-/// keeps long option labels from wrapping or overflowing.
-fn labeled_field<'a>(title: &'static str, control: Element<'a, Message>) -> Element<'a, Message> {
-    column![
-        text(title)
-            .size(12)
-            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
-        control
-    ]
-    .spacing(SP_XS)
-    .width(Length::Fill)
-    .into()
-}
-
-fn divider() -> Element<'static, Message> {
-    container(Space::new().height(1))
-        .style(|_| container::Style {
-            background: Some(iced::Background::Color(sp_color(
-                SP_BORDER.0, SP_BORDER.1, SP_BORDER.2,
-            ))),
-            ..container::Style::default()
-        })
-        .height(1)
-        .into()
-}
-
-fn phosphor_icon(cp: char, size: f32, color: Color) -> iced::widget::Text<'static, Theme, Renderer> {
-    text(cp.to_string())
-        .size(size)
-        .font(iced::Font {
-            family: iced::font::Family::Name("Phosphor"),
-            ..iced::Font::default()
-        })
-        .color(color)
-}
-
-fn icon_badge(cp: char) -> Element<'static, Message> {
-    container(phosphor_icon(cp, 20.0, sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)))
-        .padding([7, 9])
-        .style(|_| container::Style {
-            background: Some(iced::Background::Color(Color::from_rgba8(
-                SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2, 0.16,
-            ))),
-            border: iced::Border::default().rounded(10),
-            ..container::Style::default()
-        })
-        .into()
-}
-
-fn section_card<'a>(
-    glyph: char,
-    title: &'static str,
-    subtitle: &'static str,
-    content: Vec<Element<'a, Message>>,
-) -> Element<'a, Message> {
-    let muted = sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2);
-    let lavender = sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2);
-    container(
-        column![
-            row![
-                container(phosphor_icon(glyph, 20.0, lavender))
-                    .padding([7, 9])
-                    .style(|_| container::Style {
-                        background: Some(iced::Background::Color(Color::from_rgba8(
-                            SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2, 0.16,
-                        ))),
-                        border: iced::Border::default().rounded(10),
-                        ..container::Style::default()
-                    }),
-                column![
-                    text(title).size(16).font(semibold()),
-                    text(subtitle).size(12).color(muted),
-                ]
-                .spacing(2),
-            ]
-            .spacing(12),
-            column(content).spacing(12),
-        ]
-        .spacing(14),
-    )
-    .padding(16)
-    .style(|_| card_style())
-    .width(Length::Fill)
-    .into()
 }
 
 fn view(state: &AppState) -> Element<'_, Message> {
@@ -1643,34 +1732,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
             .color(Color::WHITE),
     )
     .padding([18, 64])
-    .style(|_, status| {
-        let (lift, dim) = match status {
-            iced::widget::button::Status::Hovered => (0.18f32, 1.0f32),
-            iced::widget::button::Status::Pressed => (0.0, 0.82),
-            _ => (0.0, 1.0),
-        };
-        let lift_c = |c: (u8, u8, u8)| {
-            let f = |v: u8| ((v as f32 * dim) + (255.0 - v as f32) * lift).round() as u8;
-            sp_color(f(c.0), f(c.1), f(c.2))
-        };
-        button::Style {
-        background: Some(iced::Background::Gradient(
-            iced::gradient::Gradient::Linear(
-                iced::gradient::Linear::new(iced::Radians::PI / 4.0)
-                    .add_stop(0.0, lift_c(SP_PURPLE))
-                    .add_stop(1.0, lift_c(SP_BLUE)),
-            ),
-        )),
-        text_color: Color::WHITE,
-        border: iced::Border::default().rounded(50),
-        shadow: iced::Shadow {
-            color: Color::from_rgba8(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2, 0.35),
-            offset: iced::Vector::new(0.0, 4.0),
-            blur_radius: 18.0,
-        },
-        snap: true,
-        }
-    })
+    .style(crate::theme::primary_button_style)
     .on_press(Message::ToggleMic);
 
     let wave = |active: bool| {
@@ -1783,495 +1845,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
     let selected_profile = profile_labels.get(state.profile_idx).cloned();
     let selected_voice = profile.voices.get(state.voice_idx).map(voice_label);
 
-    // Phosphor icon glyphs (private-use codepoints).
-    const I_GEARN: char = '\u{e270}';
-    const I_X: char = '\u{e4f6}';
-    const I_SLIDERS: char = '\u{e434}';
-    const I_BOLT: char = '\u{e2de}';
-    const I_CPU: char = '\u{e610}';
-    const I_SPEAKER: char = '\u{e44a}';
-    const I_SPEAKER_LOW: char = '\u{e44c}';
-    const I_CHAT: char = '\u{e16e}';
-    const I_MIC: char = '\u{e326}';
-    const I_DOWNLOAD: char = '\u{e20c}';
-    const I_SHIELD: char = '\u{e40c}';
-    const I_PLAY: char = '\u{e3d0}';
-    const I_CARED: char = '\u{e13a}';
-    const I_CUBE: char = '\u{e1da}';
-    const I_WAVE: char = '\u{e802}';
-    const I_BOOK: char = '\u{e8f2}';
-    const I_GAUGE: char = '\u{e628}';
-
-    let icon = |cp: char, size: f32, color: Color| {
-        text(cp.to_string())
-            .size(size)
-            .font(iced::Font {
-                family: iced::font::Family::Name("Phosphor"),
-                ..iced::Font::default()
-            })
-            .color(color)
-    };
-    let purple = sp_color(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2);
-    let lavender = sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2);
-    let muted = sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2);
-    let _ = lavender;
-    let tab_button = |label: &'static str,
-                      glyph: char,
-                      active: bool,
-                      msg: Message| {
-        button(
-            row![
-                icon(glyph, 16.0, if active { Color::WHITE } else { muted }),
-                text(label).size(14).font(semibold()).color(if active {
-                    Color::WHITE
-                } else {
-                    muted
-                }),
-            ]
-            .spacing(8),
-        )
-        .width(Length::Fill)
-        .padding([10, 0])
-        .style(move |_, _status| iced::widget::button::Style {
-            background: Some(iced::Background::Color(if active {
-                purple
-            } else {
-                Color::TRANSPARENT
-            })),
-            text_color: if active { Color::WHITE } else { muted },
-            border: iced::Border::default().rounded(10),
-            shadow: iced::Shadow::default(),
-            snap: true,
-        })
-        .on_press(msg)
-    };
-
-    let llm_labels: Vec<String> = state.llm_files.iter().map(|f| llm_label(f)).collect();
-    let input_labels = device_labels("Default Microphone", &state.input_names);
-    let output_labels = device_labels("Default Speakers", &state.output_names);
-
-    let mut content: Vec<Element<'_, Message>> = Vec::new();
-    if state.settings_tab == 0 {
-        // ---------- AI Model ----------
-        content.push(section_card(
-            I_CPU,
-            "AI Model",
-            "Choose your models",
-            vec![
-                row![
-                    labeled_field(
-                        "LLM Model",
-                        pick_list(
-                            llm_labels.clone(),
-                            llm_labels.get(state.llm_idx).cloned(),
-                            Message::LlmChosen,
-                        )
-                        .style(app_pick_style)
-                        .width(Length::Fill)
-                        .into(),
-                    ),
-                    labeled_field(
-                        "TTS Model",
-                        pick_list(profile_labels, selected_profile, Message::ProfileChosen)
-                            .style(app_pick_style)
-                            .width(Length::Fill)
-                            .into(),
-                    ),
-                ]
-                .spacing(12)
-                .into(),
-            ],
-        ));
-        // ---------- Voice ----------
-        content.push(section_card(
-            I_SPEAKER,
-            "Voice",
-            "Select a voice and adjust volume",
-            vec![
-                row![
-                    labeled_field(
-                        "Voice",
-                        pick_list(voice_labels, selected_voice, Message::VoiceChosen)
-                            .style(app_pick_style)
-                            .width(Length::Fill)
-                            .into(),
-                    ),
-                    button(
-                        row![
-                            icon(I_PLAY, 14.0, Color::WHITE),
-                            text(if state.previewing { "Playing…" } else { "Preview" })
-                                .size(14)
-                                .color(Color::WHITE),
-                        ]
-                        .spacing(8),
-                    )
-                    .style(app_button_style)
-                    .on_press(Message::PreviewVoice),
-                ]
-                .spacing(12)
-                .align_y(iced::Alignment::End)
-                .into(),
-                row![
-                    icon(I_SPEAKER_LOW, 18.0, muted),
-                    slider(0.0f32..=100.0f32, state.volume as f32, Message::VolumeChanged)
-                        .step(1.0f32)
-                        .style(app_slider_style),
-                    text(format!("{}%", state.volume)).size(13),
-                ]
-                .spacing(8)
-                .align_y(iced::Alignment::Center)
-                .into(),
-            ],
-        ));
-        // ---------- Conversation ----------
-        content.push(section_card(
-            I_CHAT,
-            "Conversation",
-            "Conversation behavior",
-            vec![
-                labeled_field(
-                    "Mode",
-                    pick_list(
-                        MODE_LABELS.iter().map(|l| l.to_string()).collect::<Vec<_>>(),
-                        Some(MODE_LABELS[state.mode_idx].to_string()),
-                        Message::ModeChosen,
-                    )
-                    .style(app_pick_style)
-                    .width(Length::Fill)
-                    .into(),
-                ),
-                column![
-                    checkbox(state.auto_listen)
-                        .label("Auto-listen after reply")
-                        .on_toggle(Message::AutoListenChanged),
-                    text("Automatically start listening after the AI finishes speaking.")
-                        .size(12)
-                        .color(muted),
-                ]
-                .spacing(4)
-                .into(),
-            ],
-        ));
-        // ---------- Performance ----------
-        let rtf_v = profile
-            .rtf_vulkan
-            .map(|v| format!("{v:.2}"))
-            .unwrap_or_else(|| "-".to_string());
-        let rtf_c = profile
-            .rtf_cpu
-            .map(|v| format!("{v:.2}"))
-            .unwrap_or_else(|| "-".to_string());
-        let backend_picker: Element<'_, Message> = pick_list(
-            vec![backend_label(0), backend_label(1)],
-            Some(backend_label(state.backend_idx)),
-            Message::BackendChosen,
-        )
-        .style(app_pick_style)
-        .width(190)
-        .into();
-        content.push(section_card(
-            I_BOLT,
-            "Performance",
-            "Optimize for your device",
-            vec![
-                row![
-                    text("Backend").size(13),
-                    Space::new().width(Length::Fill),
-                    backend_picker,
-                ]
-                .spacing(8)
-                .align_y(iced::Alignment::Center)
-                .into(),
-                row![
-                    text("●").size(10).color(sp_color(SP_GREEN.0, SP_GREEN.1, SP_GREEN.2)),
-                    text(format!("RTF {rtf_v} Vulkan · {rtf_c} CPU"))
-                        .size(12)
-                        .color(muted),
-                ]
-                .spacing(8)
-                .into(),
-            ],
-        ));
-        // ---------- Audio ----------
-        let input_picker: Element<'_, Message> = pick_list(
-            input_labels.clone(),
-            input_labels.get(state.input_idx).cloned(),
-            Message::InputChosen,
-        )
-        .style(app_pick_style)
-        .width(190)
-        .into();
-        let output_picker: Element<'_, Message> = pick_list(
-            output_labels.clone(),
-            output_labels.get(state.output_idx).cloned(),
-            Message::OutputChosen,
-        )
-        .style(app_pick_style)
-        .width(190)
-        .into();
-        content.push(section_card(
-            I_MIC,
-            "Audio",
-            "Devices and input settings",
-            vec![
-                row![
-                    text("Input Device").size(13),
-                    Space::new().width(Length::Fill),
-                    input_picker,
-                ]
-                .spacing(8)
-                .align_y(iced::Alignment::Center)
-                .into(),
-                row![
-                    text("Output Device").size(13),
-                    Space::new().width(Length::Fill),
-                    output_picker,
-                ]
-                .spacing(8)
-                .align_y(iced::Alignment::Center)
-                .into(),
-                row![
-                    button(
-                        row![
-                            icon(I_WAVE, 16.0, lavender),
-                            text(if state.mic_on { "Stop test" } else { "Test microphone" })
-                                .size(13),
-                        ]
-                        .spacing(8),
-                    )
-                    .style(app_button_style)
-                    .on_press(Message::ToggleMic)
-                    .width(Length::Fill),
-                    button(
-                        row![
-                            icon(I_PLAY, 14.0, lavender),
-                            text("Test speakers").size(13),
-                        ]
-                        .spacing(8),
-                    )
-                    .style(app_button_style)
-                    .on_press(Message::PreviewVoice)
-                    .width(Length::Fill),
-                ]
-                .spacing(12)
-                .into(),
-            ],
-        ));
-        // ---------- Downloads ----------
-        let voices_installed =
-            models_root().join(&profile.model_file).exists();
-        let dl_status = if !state.download_status.is_empty() {
-            state.download_status.clone()
-        } else if voices_installed {
-            "~3.4 GiB · Installed".to_string()
-        } else {
-            "~3.4 GiB · Not installed".to_string()
-        };
-        content.push(section_card(
-            I_DOWNLOAD,
-            "Downloads",
-            "Manage models and voices",
-            vec![row![
-                icon_badge(I_CUBE),
-                column![
-                    text("Default voices").size(14).font(semibold()),
-                    text(dl_status).size(12).color(muted),
-                ]
-                .spacing(2),
-                Space::new().width(Length::Fill),
-                button(
-                    row![
-                        icon(I_DOWNLOAD, 15.0, Color::WHITE),
-                        text("Download").size(14).color(Color::WHITE),
-                    ]
-                    .spacing(8),
-                )
-                .style(|_, _status| iced::widget::button::Style {
-                    background: Some(iced::Background::Gradient(
-                        iced::gradient::Gradient::Linear(
-                            iced::gradient::Linear::new(iced::Radians::PI / 4.0)
-                                .add_stop(
-                                    0.0,
-                                    sp_color(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2),
-                                )
-                                .add_stop(1.0, sp_color(SP_BLUE.0, SP_BLUE.1, SP_BLUE.2)),
-                        ),
-                    )),
-                    text_color: Color::WHITE,
-                    border: iced::Border::default().rounded(10),
-                    shadow: iced::Shadow::default(),
-                    snap: true,
-                })
-                .on_press(Message::DownloadModels),
-            ]
-            .spacing(12)
-            .align_y(iced::Alignment::Center)
-            .into()],
-        ));
-        // ---------- Local processing ----------
-        content.push(
-            button(
-                row![
-                    container(icon(I_SHIELD, 22.0, sp_color(SP_GREEN.0, SP_GREEN.1, SP_GREEN.2)))
-                        .padding([7, 9])
-                        .style(|_| container::Style {
-                            background: Some(iced::Background::Color(Color::from_rgba8(
-                                SP_GREEN.0, SP_GREEN.1, SP_GREEN.2, 0.16,
-                            ))),
-                            border: iced::Border::default().rounded(10),
-                            ..container::Style::default()
-                        }),
-                    column![
-                        text("Local Processing").size(15).font(semibold()),
-                        text("Your data stays on this device.")
-                            .size(12)
-                            .color(muted),
-                    ]
-                    .spacing(2),
-                    Space::new().width(Length::Fill),
-                    icon(I_CARED, 18.0, muted),
-                ]
-                .spacing(12)
-                .align_y(iced::Alignment::Center),
-            )
-            .style(|_, _status| iced::widget::button::Style {
-                background: Some(iced::Background::Color(sp_color(
-                    SP_SURFACE.0, SP_SURFACE.1, SP_SURFACE.2,
-                ))),
-                text_color: sp_color(241, 240, 250),
-                border: iced::Border::default()
-                    .rounded(16)
-                    .color(sp_color(SP_BORDER.0, SP_BORDER.1, SP_BORDER.2))
-                    .width(1),
-                shadow: iced::Shadow::default(),
-                snap: true,
-            })
-            .padding(16)
-            .width(Length::Fill)
-            .on_press(Message::LocalInfoPressed)
-            .into(),
-        );
-    } else {
-        // ---------- Advanced tab ----------
-        let turn_count = state
-            .transcript
-            .iter()
-            .filter(|l| matches!(l, Line::User(..)))
-            .count();
-        let tip_count = state
-            .transcript
-            .iter()
-            .filter(|l| matches!(l, Line::Correction(..)))
-            .count();
-        content.push(section_card(
-            I_GAUGE,
-            "Session",
-            "This conversation so far",
-            vec![text(format!("{turn_count} turns · {tip_count} tips"))
-                .size(14)
-                .into()],
-        ));
-        let mut vocab_content: Vec<Element<'_, Message>> = Vec::new();
-        if state.vocab.is_empty() {
-            vocab_content.push(
-                text("No words yet.").size(12).color(muted).into(),
-            );
-        } else {
-            for word in state.vocab.iter().rev().take(12) {
-                vocab_content.push(
-                    text(word.as_str())
-                        .size(13)
-                        .color(lavender)
-                        .into(),
-                );
-            }
-        }
-        content.push(section_card(
-            I_BOOK,
-            "Vocabulary",
-            "Words from gentle corrections",
-            vocab_content,
-        ));
-        content.push(section_card(
-            I_DOWNLOAD,
-            "History",
-            "Saved conversations",
-            {
-                let mut items: Vec<Element<'_, Message>> = Vec::new();
-                if state.history_files.is_empty() {
-                    items.push(text("No saved conversations yet.").size(12).color(muted).into());
-                } else {
-                    for name in state.history_files.iter().take(6) {
-                        items.push(
-                            button(text(name.as_str()).size(12))
-                                .style(app_button_style)
-                                .on_press(Message::LoadHistory(name.clone()))
-                                .width(Length::Fill)
-                                .into(),
-                        );
-                    }
-                }
-                items
-            },
-        ));
-    }
-
-    let mut side: Vec<Element<'_, Message>> = Vec::new();
-    side.push(
-        row![
-            container(icon(I_GEARN, 22.0, lavender))
-                .padding([8, 10])
-                .style(|_| container::Style {
-                    background: Some(iced::Background::Color(sp_color(
-                        SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2,
-                    ))),
-                    border: iced::Border::default().rounded(50),
-                    ..container::Style::default()
-                }),
-            text("Settings").size(20).font(semibold()),
-            Space::new().width(Length::Fill),
-            button(icon(I_X, 16.0, muted))
-                .style(|_, _status| iced::widget::button::Style {
-                    background: None,
-                    text_color: sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2),
-                    border: iced::Border::default().rounded(8),
-                    shadow: iced::Shadow::default(),
-                    snap: true,
-                })
-                .on_press(Message::ToggleSettings),
-        ]
-        .spacing(12)
-        .align_y(iced::Alignment::Center)
-        .into(),
-    );
-    side.push(
-        container(
-            row![
-                tab_button("General", I_SLIDERS, state.settings_tab == 0, Message::SettingsTab(0)),
-                tab_button("Advanced", I_BOLT, state.settings_tab == 1, Message::SettingsTab(1)),
-            ]
-            .spacing(4),
-        )
-        .padding(4)
-        .style(|_| container::Style {
-            background: Some(iced::Background::Color(sp_color(
-                SP_ELEVATED.0, SP_ELEVATED.1, SP_ELEVATED.2,
-            ))),
-            border: iced::Border::default().rounded(12),
-            ..container::Style::default()
-        })
-        .into(),
-    );
-    side.push(
-        scrollable(column(content).spacing(14))
-            .height(Length::Fill)
-            .into(),
-    );
-
-    let sidebar = container(column(side).spacing(SP_MD).padding(SP_MD))
-        .style(|_| surface_style())
-        .width(340)
-        .height(Length::Fill);
+    let sidebar = settings::sidebar(state);
 
     // ---------- bottom bar ----------
     let bottom_text: &str = match &state.notice {
