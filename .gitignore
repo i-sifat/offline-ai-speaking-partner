@@ -4,7 +4,7 @@ models/*.onnx
 *.db
 *.sqlite3
 # Spike artefacts: downloaded engines, models, venvs, build trees.
-# Reproducible via the URLs/commands recorded in IMPLEMENTATION_STATUS.md.
+# Reproducible via the URLs/commands recorded in docs/IMPLEMENTATION_STATUS.md.
 spikes/
 dist/
 benchmark-results/tts-audio/
