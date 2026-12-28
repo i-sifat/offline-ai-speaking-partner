@@ -401,9 +401,17 @@ fn voices(pairs: &[(&str, &str)]) -> Vec<TtsVoice> {
 
 /// All TTS profiles, fastest Vulkan generation first.
 pub fn tts_profiles() -> Vec<TtsProfile> {
-    let supertonic_sids: Vec<(String, String)> = (0..10)
-        .map(|i| (format!("sid{i}"), format!("Speaker {} (sid {i})", i + 1)))
-        .collect();
+    // The bundled "default" voice works with just the GGUF; the
+    // numbered sid voices need per-sid voice-style assets that the
+    // minimal download does not ship, so default must be pickable.
+    let supertonic_sids: Vec<(String, String)> = std::iter::once((
+        "default".to_string(),
+        "Default voice".to_string(),
+    ))
+    .chain(
+        (0..10).map(|i| (format!("sid{i}"), format!("Speaker {} (sid {i})", i + 1))),
+    )
+    .collect();
     let supertonic_voices: Vec<TtsVoice> = supertonic_sids
         .iter()
         .map(|(id, label)| TtsVoice {

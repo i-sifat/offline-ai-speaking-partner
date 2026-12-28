@@ -161,6 +161,9 @@ pub struct AppState {
     /// Words from gentle corrections, deduped (vocabulary list).
     vocab: Vec<String>,
     history_files: Vec<String>,
+    /// Installed LLM GGUF filenames (picker in AI Model).
+    llm_files: Vec<String>,
+    llm_idx: usize,
     /// Last known window width; the settings sidebar
     /// auto-collapses below 1050px so the conversation
     /// area is never crushed.
@@ -185,12 +188,17 @@ impl Default for AppState {
         let (cmd_tx, cmd_rx) = mpsc::sync_channel::<WorkerCmd>(16);
         let (event_tx, event_rx) = mpsc::sync_channel::<UiEvent>(64);
         std::thread::spawn(move || worker_loop(cmd_rx, event_tx));
+        let voice_idx = profiles[profile_idx]
+            .voices
+            .iter()
+            .position(|v| v.id == profiles[profile_idx].default_voice)
+            .unwrap_or(0);
         Self {
             status: Status::Idle,
             transcript: Vec::new(),
             profiles,
             profile_idx,
-            voice_idx: 0,
+            voice_idx,
             backend_idx: 0,
             show_settings: true,
             mic_on: false,
@@ -224,6 +232,8 @@ impl Default for AppState {
             mode_idx: 0,
             vocab: Vec::new(),
             history_files: scan_history(),
+            llm_files: scan_llms(&models_root()),
+            llm_idx: 0,
             win_w: 1220.0,
             sidebar_anim: 1.0,
             level_smooth: 0.0,
@@ -253,6 +263,7 @@ impl AppState {
             asr_backend: backend.to_string(),
             tts_backend: backend.to_string(),
             llm_backend: backend.to_string(),
+            llm_model: self.llm_files.get(self.llm_idx).cloned(),
             models_root: models_root(),
             ..EngineOptions::default()
         }
@@ -390,7 +401,9 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                     }
                 }
                 let result = match manager.as_mut() {
-                    Some(mgr) => mgr.preview_speech("Hello! This is your speaking partner preview."),
+                    Some(mgr) => mgr.preview_speech(
+                        "Hello! This is a longer voice preview, so you can really hear how this voice sounds in conversation.                          Welcome to Speaking Partner, your offline English practice buddy.                          Take your time, speak naturally, and do not worry about making mistakes.                          I will listen carefully, answer you out loud, and quietly share a tip whenever it helps you sound more natural.                          Ready when you are. Whenever you are ready, tap the Talk button and say hello!",
+                    ),
                     None => Err("no engine loaded".to_string()),
                 };
                 let _ = event_tx.send(UiEvent::PreviewDone(result));
@@ -429,6 +442,7 @@ enum Message {
     ClearTranscript,
     AutoListenChanged(bool),
     ModeChosen(String),
+    LlmChosen(String),
     LoadHistory(String),
     EscapePressed,
     WindowResized(f32),
@@ -518,6 +532,7 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                     }
                     UiEvent::DownloadDone(msg) => {
                         state.engine_dirty = true;
+                        state.llm_files = scan_llms(&models_root());
                         state.download_status = msg.clone();
                         state.transcript.push(Line::Note(msg));
                         state.cap_transcript();
@@ -576,7 +591,12 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                 .position(|p| label == profile_label(p))
             {
                 state.profile_idx = idx;
-                state.voice_idx = 0;
+                state.voice_idx = state
+                    .current_profile()
+                    .voices
+                    .iter()
+                    .position(|v| v.id == state.current_profile().default_voice)
+                    .unwrap_or(0);
                 state.engine_dirty = true;
                 if state.mic_on {
                     state.status = Status::Loading;
@@ -594,6 +614,18 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             {
                 state.voice_idx = idx;
                 state.send(WorkerCmd::SetVoice(state.current_voice_id()));
+            }
+            Task::none()
+        }
+        Message::LlmChosen(label) => {
+            let labels: Vec<String> = state.llm_files.iter().map(|f| llm_label(f)).collect();
+            if let Some(idx) = labels.iter().position(|l| l == &label) {
+                state.llm_idx = idx;
+                state.engine_dirty = true;
+                if state.mic_on {
+                    state.status = Status::Loading;
+                    state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
+                }
             }
             Task::none()
         }
@@ -1016,10 +1048,10 @@ impl Program<Message> for OrbProgram {
         }
         // Gradient body: concentric discs interpolating
         // purple (outside) to blue (inside).
-        for i in 0..5 {
-            let f = i as f32 / 4.0;
-            let scale = 1.0 - f * 0.4;
-            frame.fill(&Path::circle(center, r * scale), mix(purple, blue, f, 0.85));
+        for i in 0..9 {
+            let f = i as f32 / 8.0;
+            let scale = 1.0 - f * 0.45;
+            frame.fill(&Path::circle(center, r * scale), mix(purple, blue, f, 0.5));
         }
         // Three orbiting blobs (out-of-phase drift), each
         // tinted by its current position in the gradient.
@@ -1034,7 +1066,7 @@ impl Program<Message> for OrbProgram {
             frame.fill(&Path::circle(c, r * 0.62), mix(purple, blue, f, 0.5));
         }
         // Bright core.
-        frame.fill(&Path::circle(center, r * 0.34), mix(rgb, (1.0, 1.0, 1.0), 0.55, 0.9));
+        frame.fill(&Path::circle(center, r * 0.30), mix(rgb, (1.0, 1.0, 1.0), 0.35, 0.8));
         // Thin outer rings; they breathe outward with voice level.
         let ring_grow = if self.mode == OrbMode::Listening {
             1.0 + self.level * 0.12
@@ -1111,20 +1143,66 @@ fn reduced_motion() -> bool {
     *REDUCED.get_or_init(|| std::env::var_os("SPEAKING_PARTNER_REDUCED_MOTION").is_some())
 }
 
-fn semibold() -> iced::Font {
+fn ui_font(weight: iced::font::Weight) -> iced::Font {
     iced::Font {
-        weight: iced::font::Weight::Semibold,
+        family: iced::font::Family::Name("Inter"),
+        weight,
         ..iced::Font::default()
     }
 }
 
+fn semibold() -> iced::Font {
+    ui_font(iced::font::Weight::Semibold)
+}
+
 /// Human-readable picker labels (never raw engine ids).
 fn profile_label(p: &speaking_partner_core::models::TtsProfile) -> String {
-    let rtf = p
-        .rtf_vulkan
-        .map(|v| format!("{v:.2}"))
-        .unwrap_or_else(|| "-".to_string());
-    format!("{} · RTF {rtf}", p.label)
+    // Short display name: "Supertonic 3 (GGUF, Vulkan)" -> "Supertonic 3"
+    p.label.split('(').next().unwrap_or(&p.label).trim().to_string()
+}
+
+/// Catalog LLM files the picker offers (downloaded ones found on
+/// disk are unioned in by `scan_llms`).
+const LLM_CATALOG: [&str; 3] = [
+    "gemma-4-E2B-it-Q4_K_M.gguf",
+    "gemma-4-E4B-it-Q4_K_M.gguf",
+    "Qwen3.5-4B-Q4_K_M.gguf",
+];
+
+fn llm_label(file: &str) -> String {
+    let f = file.trim_end_matches(".gguf");
+    let f = f
+        .strip_suffix("-it-Q4_K_M")
+        .or_else(|| f.strip_suffix("-Q4_K_M"))
+        .unwrap_or(f);
+    f.replace('-', " ")
+}
+
+fn scan_llms(root: &std::path::Path) -> Vec<String> {
+    let mut found: Vec<String> = LLM_CATALOG
+        .iter()
+        .filter(|f| root.join(f).exists() || root.join("models").join(f).exists())
+        .map(|f| f.to_string())
+        .collect();
+    for dir in [root.to_path_buf(), root.join("models")] {
+        if let Ok(rd) = std::fs::read_dir(&dir) {
+            for entry in rd.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                let lower = name.to_lowercase();
+                if lower.ends_with(".gguf")
+                    && (lower.contains("gemma") || lower.contains("qwen") || lower.contains("llama"))
+                    && !found.contains(&name)
+                {
+                    found.push(name);
+                }
+            }
+        }
+    }
+    if found.is_empty() {
+        found.push(LLM_CATALOG[0].to_string());
+    }
+    found.sort();
+    found
 }
 
 fn voice_label(v: &speaking_partner_core::models::TtsVoice) -> String {
@@ -1280,14 +1358,30 @@ fn status_texts(state: &AppState) -> (String, String, Color) {
     }
 }
 
-fn labeled_row<'a>(title: &'static str, control: Element<'a, Message>) -> Element<'a, Message> {
-    row![
-        text(title).size(13),
-        Space::new().width(Length::Fill),
+/// Label above a full-width control (pickers in the sidebar):
+/// keeps long option labels from wrapping or overflowing.
+fn labeled_field<'a>(title: &'static str, control: Element<'a, Message>) -> Element<'a, Message> {
+    column![
+        text(title)
+            .size(12)
+            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
         control
     ]
-    .spacing(8)
+    .spacing(SP_XS)
+    .width(Length::Fill)
     .into()
+}
+
+fn divider() -> Element<'static, Message> {
+    container(Space::new().height(1))
+        .style(|_| container::Style {
+            background: Some(iced::Background::Color(sp_color(
+                SP_BORDER.0, SP_BORDER.1, SP_BORDER.2,
+            ))),
+            ..container::Style::default()
+        })
+        .height(1)
+        .into()
 }
 
 fn view(state: &AppState) -> Element<'_, Message> {
@@ -1520,28 +1614,43 @@ fn view(state: &AppState) -> Element<'_, Message> {
     let mut side: Vec<Element<'_, Message>> = Vec::new();
     side.push(text("Settings").size(18).font(semibold()).into());
     side.push(heading("AI Model").into());
+    let llm_labels: Vec<String> = state.llm_files.iter().map(|f| llm_label(f)).collect();
     side.push(
-        labeled_row(
+        labeled_field(
             "LLM Model",
-            text("Gemma 4 E2B (Q4_K_M)").size(13).into(),
+            pick_list(
+                llm_labels.clone(),
+                llm_labels.get(state.llm_idx).cloned(),
+                Message::LlmChosen,
+            )
+            .style(app_pick_style)
+            .width(Length::Fill)
+            .into(),
         )
         .into(),
     );
     side.push(
-        labeled_row(
+        labeled_field(
             "TTS Model",
-            pick_list(profile_labels, selected_profile, Message::ProfileChosen).style(app_pick_style).into(),
+            pick_list(profile_labels, selected_profile, Message::ProfileChosen)
+                .style(app_pick_style)
+                .width(Length::Fill)
+                .into(),
         )
         .into(),
     );
     side.push(heading("Voice").into());
     side.push(
-        labeled_row(
+        labeled_field(
             "Voice",
-            pick_list(voice_labels, selected_voice, Message::VoiceChosen).style(app_pick_style).into(),
+            pick_list(voice_labels, selected_voice, Message::VoiceChosen)
+                .style(app_pick_style)
+                .width(Length::Fill)
+                .into(),
         )
         .into(),
     );
+    side.push(divider());
     side.push(
         button(if state.previewing {
             "Previewing…"
@@ -1563,15 +1672,18 @@ fn view(state: &AppState) -> Element<'_, Message> {
         .align_y(iced::Alignment::Center)
         .into(),
     );
+    side.push(divider());
     side.push(heading("Conversation").into());
     side.push(
-        labeled_row(
+        labeled_field(
             "Mode",
             pick_list(
                 MODE_LABELS.iter().map(|l| l.to_string()).collect::<Vec<_>>(),
                 Some(MODE_LABELS[state.mode_idx].to_string()),
                 Message::ModeChosen,
-            ).style(app_pick_style)
+            )
+            .style(app_pick_style)
+            .width(Length::Fill)
             .into(),
         )
         .into(),
@@ -1598,14 +1710,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
             .into(),
     );
     side.push(heading("Vocabulary").into());
-    if state.vocab.is_empty() {
-        side.push(
-            text("Words from gentle corrections will collect here.")
-                .size(12)
-                .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
-                .into(),
-        );
-    } else {
+    if !state.vocab.is_empty() {
         for word in state.vocab.iter().rev().take(8) {
             side.push(
                 text(word.as_str())
@@ -1615,86 +1720,60 @@ fn view(state: &AppState) -> Element<'_, Message> {
             );
         }
     }
+    side.push(divider());
     side.push(heading("Performance").into());
     side.push(
-        labeled_row(
+        labeled_field(
             "Backend",
             pick_list(
                 vec![backend_label(0), backend_label(1)],
                 Some(backend_label(state.backend_idx)),
                 Message::BackendChosen,
-            ).style(app_pick_style)
+            )
+            .style(app_pick_style)
+            .width(Length::Fill)
             .into(),
         )
         .into(),
-    );
-    side.push(
-        text(format!(
-            "Speed (RTF, lower is faster): Vulkan {} · CPU {}",
-            profile
-                .rtf_vulkan
-                .map(|v| v.to_string())
-                .unwrap_or_else(|| "-".to_string()),
-            profile
-                .rtf_cpu
-                .map(|v| v.to_string())
-                .unwrap_or_else(|| "-".to_string())
-        ))
-        .size(12)
-        .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
-        .into(),
-    );
-    side.push(
-        text("Lower is faster.")
-            .size(12)
-            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
-            .into(),
     );
     side.push(heading("Audio").into());
     let input_labels = device_labels("Default Microphone", &state.input_names);
     let output_labels = device_labels("Default Speakers", &state.output_names);
     side.push(
-        labeled_row(
+        labeled_field(
             "Input Device",
             pick_list(
                 input_labels.clone(),
                 input_labels.get(state.input_idx).cloned(),
                 Message::InputChosen,
-            ).style(app_pick_style)
+            )
+            .style(app_pick_style)
+            .width(Length::Fill)
             .into(),
         )
         .into(),
     );
     side.push(
-        labeled_row(
+        labeled_field(
             "Output Device",
             pick_list(
                 output_labels.clone(),
                 output_labels.get(state.output_idx).cloned(),
                 Message::OutputChosen,
-            ).style(app_pick_style)
+            )
+            .style(app_pick_style)
+            .width(Length::Fill)
             .into(),
         )
         .into(),
     );
-    side.push(
-        text("Speak to test — the waveform under Talk shows your mic level.")
-            .size(12)
-            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
-            .into(),
-    );
+    side.push(divider());
     side.push(heading("Downloads").into());
     side.push(
         button("Download default voices (one-time, ~3.4 GiB)")
             .style(app_button_style)
             .on_press(Message::DownloadModels)
             .width(Length::Fill)
-            .into(),
-    );
-    side.push(
-        text("One-time download, verified by SHA-256.")
-            .size(12)
-            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
             .into(),
     );
     side.push(heading("History").into());
@@ -1781,6 +1860,9 @@ pub fn run(models_root: PathBuf) -> Result<(), String> {
         update,
         view,
     )
+    .default_font(ui_font(iced::font::Weight::Normal))
+    .font(include_bytes!("../../assets/fonts/InterVariable.ttf"))
+    .font(include_bytes!("../../assets/fonts/NotoSansBengaliVariable.ttf"))
     .theme(|_: &AppState| {
         Theme::custom(
             "speaking-partner",

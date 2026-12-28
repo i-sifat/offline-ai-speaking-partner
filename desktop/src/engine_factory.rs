@@ -21,6 +21,8 @@ pub struct EngineOptions {
     pub asr_backend: String,
     pub tts_backend: String,
     pub llm_backend: String,
+    /// LLM GGUF filename (catalog pick); None = Gemma 4 E2B default.
+    pub llm_model: Option<String>,
     pub llm_threads: i32,
     pub threads: i32,
 }
@@ -97,6 +99,7 @@ impl Default for EngineOptions {
             asr_backend: "vulkan".to_string(),
             tts_backend: "vulkan".to_string(),
             llm_backend: "vulkan".to_string(),
+            llm_model: None,
             llm_threads: threads,
             threads,
         }
@@ -221,7 +224,11 @@ fn build_llm(
     opts: &EngineOptions,
 ) -> Result<Box<dyn speaking_partner_core::engines::LlmEngine>, String> {
     use speaking_partner_engines_desktop::llama_adapter::LlamaCppEngine;
-    let path = model_path(&opts.models_root, "models", "gemma-4-E2B-it-Q4_K_M.gguf");
+    let file = opts
+        .llm_model
+        .as_deref()
+        .unwrap_or("gemma-4-E2B-it-Q4_K_M.gguf");
+    let path = model_path(&opts.models_root, "models", file);
     let gpu_layers = if opts.llm_backend == "vulkan" { 1000 } else { 0 };
     let llm = LlamaCppEngine::load_full(
         &path, 4096, opts.llm_threads, 280, gpu_layers, 0.7, 40, 0.92, 1234, true,
