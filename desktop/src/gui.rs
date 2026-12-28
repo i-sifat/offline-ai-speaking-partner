@@ -17,7 +17,7 @@
 use crate::engine_factory::{build_manager, EngineOptions};
 use crate::audio::MicCapture;
 use iced::widget::canvas::{Canvas, Frame, Geometry, Path, Program};
-use iced::widget::{button, column, container, pick_list, row, scrollable, slider, text, Space};
+use iced::widget::{button, checkbox, column, container, pick_list, row, scrollable, slider, text, Space};
 use iced::{mouse, Color, Rectangle, Renderer, Theme};
 use iced::{Element, Length, Subscription, Task};
 use speaking_partner_core::config::AccentProfile;
@@ -38,10 +38,24 @@ enum Status {
 
 #[derive(Debug, Clone, PartialEq)]
 enum Line {
-    User(String),
-    Partner(String),
+    User(String, String),
+    Partner(String, String),
     Correction(String),
     Note(String),
+}
+
+fn now_label() -> String {
+    chrono::Local::now().format("%I:%M %p").to_string()
+}
+
+fn device_labels(default_label: &str, names: &[String]) -> Vec<String> {
+    let mut labels = vec![default_label.to_string()];
+    for n in names {
+        if !labels.contains(n) {
+            labels.push(n.clone());
+        }
+    }
+    labels
 }
 
 enum WorkerCmd {
@@ -52,6 +66,10 @@ enum WorkerCmd {
     ),
     Audio(Vec<f32>),
     SetVoice(String),
+    /// Play a one-line TTS preview with the given options.
+    Preview(EngineOptions, Arc<AtomicBool>, Arc<AtomicBool>),
+    /// Mic thread stopped itself (auto-listen off): sync the UI.
+    MicStopped,
     /// Download the minimal model set into the given root.
     Download(std::path::PathBuf),
 }
@@ -64,6 +82,8 @@ enum UiEvent {
     Progress(String),
     DownloadDone(String),
     DownloadError(String),
+    PreviewDone(Result<(), String>),
+    MicStopped,
 }
 
 pub struct AppState {
@@ -92,6 +112,14 @@ pub struct AppState {
     // Written only on the UI thread (Poll), read only by view.
     wave: Vec<f32>,
     volume: u32,
+    input_names: Vec<String>,
+    output_names: Vec<String>,
+    input_idx: usize,
+    output_idx: usize,
+    auto_listen: bool,
+    auto_listen_flag: Arc<AtomicBool>,
+    confirm_clear: bool,
+    previewing: bool,
 }
 
 impl Default for AppState {
@@ -128,6 +156,20 @@ impl Default for AppState {
             engine_dirty: true,
             wave: Vec::new(),
             volume: 80,
+            #[cfg(feature = "mic")]
+            input_names: crate::audio::input_device_names(),
+            #[cfg(not(feature = "mic"))]
+            input_names: Vec::new(),
+            #[cfg(feature = "mic")]
+            output_names: crate::audio::output_device_names(),
+            #[cfg(not(feature = "mic"))]
+            output_names: Vec::new(),
+            input_idx: 0,
+            output_idx: 0,
+            auto_listen: true,
+            auto_listen_flag: Arc::new(AtomicBool::new(true)),
+            confirm_clear: false,
+            previewing: false,
         }
     }
 }
@@ -178,10 +220,10 @@ impl AppState {
         for event in events {
             match event {
                 SessionEvent::FinalTranscript { text } => {
-                    self.transcript.push(Line::User(text));
+                    self.transcript.push(Line::User(text, now_label()));
                 }
                 SessionEvent::SentenceSpoken { text } => {
-                    self.transcript.push(Line::Partner(text));
+                    self.transcript.push(Line::Partner(text, now_label()));
                 }
                 SessionEvent::CorrectionSuggested { correction } => {
                     self.transcript.push(Line::Correction(format!(
@@ -267,6 +309,31 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                     }
                 }
             }
+            Ok(WorkerCmd::Preview(opts, interrupt, playing)) => {
+                interrupt.store(false, Ordering::SeqCst);
+                if manager.is_none() {
+                    match build_manager(&opts, Some((interrupt.clone(), playing.clone(), false))) {
+                        Ok((m, _cap, _sr, _p, _v)) => {
+                            let mut m = m;
+                            let _ = m.start_session();
+                            manager = Some(m);
+                            current_interrupt = Some(interrupt.clone());
+                        }
+                        Err(e) => {
+                            let _ = event_tx.send(UiEvent::PreviewDone(Err(e)));
+                            continue;
+                        }
+                    }
+                }
+                let result = match manager.as_mut() {
+                    Some(mgr) => mgr.preview_speech("Hello! This is your speaking partner preview."),
+                    None => Err("no engine loaded".to_string()),
+                };
+                let _ = event_tx.send(UiEvent::PreviewDone(result));
+            }
+            Ok(WorkerCmd::MicStopped) => {
+                let _ = event_tx.send(UiEvent::MicStopped);
+            }
             Ok(WorkerCmd::SetVoice(voice)) => {
                 if let Some(mgr) = manager.as_mut() {
                     mgr.set_tts_voice(voice);
@@ -286,6 +353,12 @@ enum Message {
     BackendChosen(String),
     DownloadModels,
     VolumeChanged(f32),
+    InputChosen(String),
+    OutputChosen(String),
+    PreviewVoice,
+    ExportTranscript,
+    ClearTranscript,
+    AutoListenChanged(bool),
     Poll,
 }
 
@@ -348,6 +421,19 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                             state.status = Status::Idle;
                         }
                     }
+                    UiEvent::PreviewDone(result) => {
+                        state.previewing = false;
+                        if let Err(e) = result {
+                            state.status = Status::Error(e);
+                        }
+                    }
+                    UiEvent::MicStopped => {
+                        state.mic_on = false;
+                        state.mic_flag.store(false, Ordering::SeqCst);
+                        if !matches!(state.status, Status::Error(_)) {
+                            state.status = Status::Idle;
+                        }
+                    }
                     UiEvent::DownloadError(e) => {
                         state.download_status = format!("Download failed: {e}");
                         state.status = Status::Error(e);
@@ -407,6 +493,92 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             }
             Task::none()
         }
+        Message::InputChosen(label) => {
+            let labels = device_labels("Default Microphone", &state.input_names);
+            if let Some(idx) = labels.iter().position(|l| l == &label) {
+                state.input_idx = idx;
+                let name = if idx == 0 {
+                    None
+                } else {
+                    state.input_names.get(idx - 1).cloned()
+                };
+                #[cfg(feature = "mic")]
+                crate::audio::set_input_device(name);
+                if state.mic_on {
+                    // restart the capture thread on the new device
+                    state.mic_flag.store(false, Ordering::SeqCst);
+                    state.mic_flag = Arc::new(AtomicBool::new(true));
+                    start_mic_thread(state);
+                }
+            }
+            Task::none()
+        }
+        Message::OutputChosen(label) => {
+            let labels = device_labels("Default Speakers", &state.output_names);
+            if let Some(idx) = labels.iter().position(|l| l == &label) {
+                state.output_idx = idx;
+                let name = if idx == 0 {
+                    None
+                } else {
+                    state.output_names.get(idx - 1).cloned()
+                };
+                #[cfg(feature = "mic")]
+                crate::audio::set_output_device(name);
+            }
+            Task::none()
+        }
+        Message::PreviewVoice => {
+            if !state.previewing {
+                state.previewing = true;
+                state.send(WorkerCmd::Preview(
+                    state.engine_options(),
+                    state.interrupt.clone(),
+                    state.playing.clone(),
+                ));
+            }
+            Task::none()
+        }
+        Message::ExportTranscript => {
+            let mut out = String::from("# Speaking Partner conversation\n\n");
+            for line in &state.transcript {
+                match line {
+                    Line::User(t, time) => out.push_str(&format!("You ({time}): {t}\n")),
+                    Line::Partner(t, time) => out.push_str(&format!("AI ({time}): {t}\n")),
+                    Line::Correction(t) => out.push_str(&format!("Tip: {t}\n")),
+                    Line::Note(t) => out.push_str(&format!("({t})\n")),
+                }
+            }
+            let home = std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| std::path::PathBuf::from("."));
+            let dir = home.join("Downloads");
+            let _ = std::fs::create_dir_all(&dir);
+            let path = dir.join("speaking-partner-transcript.txt");
+            match std::fs::write(&path, out) {
+                Ok(()) => state
+                    .transcript
+                    .push(Line::Note(format!("Exported to {}", path.display()))),
+                Err(e) => state
+                    .transcript
+                    .push(Line::Note(format!("Export failed: {e}"))),
+            }
+            state.cap_transcript();
+            Task::none()
+        }
+        Message::ClearTranscript => {
+            if state.confirm_clear {
+                state.transcript.clear();
+                state.confirm_clear = false;
+            } else {
+                state.confirm_clear = true;
+            }
+            Task::none()
+        }
+        Message::AutoListenChanged(on) => {
+            state.auto_listen = on;
+            state.auto_listen_flag.store(on, Ordering::SeqCst);
+            Task::none()
+        }
         Message::VolumeChanged(v) => {
             state.volume = v.round().clamp(0.0, 100.0) as u32;
             #[cfg(feature = "mic")]
@@ -436,6 +608,7 @@ fn start_mic_thread(state: &mut AppState) {
     let playing = state.playing.clone();
     let interrupt = state.interrupt.clone();
     let mic_flag = state.mic_flag.clone();
+    let auto_listen_flag = state.auto_listen_flag.clone();
     let cmd_tx = match state.cmd_tx.clone() {
         Some(tx) => tx,
         None => return,
@@ -449,12 +622,17 @@ fn start_mic_thread(state: &mut AppState) {
                 return;
             }
         };
+        let auto_flag = auto_listen_flag.clone();
         while mic_flag.load(Ordering::SeqCst) {
             let segment = cap.next_turn_until(30, &mic_flag);
             if segment.is_empty() {
                 continue;
             }
             if cmd_tx.send(WorkerCmd::Audio(segment)).is_err() {
+                break;
+            }
+            if !auto_flag.load(Ordering::SeqCst) {
+                let _ = cmd_tx.send(WorkerCmd::MicStopped);
                 break;
             }
         }
@@ -754,20 +932,32 @@ fn view(state: &AppState) -> Element<'_, Message> {
     }
     for line in &state.transcript {
         match line {
-            Line::User(t) => lines.push(
-                row![
-                    text("You").size(12).color(sp_color(SP_BLUE.0, SP_BLUE.1, SP_BLUE.2)),
+            Line::User(t, time) => lines.push(
+                column![
+                    row![
+                        text("You").size(12).color(sp_color(SP_BLUE.0, SP_BLUE.1, SP_BLUE.2)),
+                        text(time.clone())
+                            .size(11)
+                            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                    ]
+                    .spacing(8),
                     text(t).size(15),
                 ]
-                .spacing(10)
+                .spacing(2)
                 .into(),
             ),
-            Line::Partner(t) => lines.push(
-                row![
-                    text("AI").size(12).color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)),
+            Line::Partner(t, time) => lines.push(
+                column![
+                    row![
+                        text("AI").size(12).color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)),
+                        text(time.clone())
+                            .size(11)
+                            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                    ]
+                    .spacing(8),
                     text(t).size(15),
                 ]
-                .spacing(10)
+                .spacing(2)
                 .into(),
             ),
             Line::Correction(t) => lines.push(
@@ -859,6 +1049,22 @@ fn view(state: &AppState) -> Element<'_, Message> {
             .into(),
         );
     }
+    left.push(
+        row![
+            text("Conversation").size(15),
+            Space::new().width(Length::Fill),
+            button("Export").on_press(Message::ExportTranscript),
+            button(if state.confirm_clear {
+                "Confirm clear?"
+            } else {
+                "Clear"
+            })
+            .on_press(Message::ClearTranscript),
+        ]
+        .spacing(8)
+        .align_y(iced::Alignment::Center)
+        .into(),
+    );
     left.push(transcript_panel.into());
     let left_col = column(left).spacing(10).width(Length::Fill).height(Length::Fill);
 
@@ -917,6 +1123,16 @@ fn view(state: &AppState) -> Element<'_, Message> {
         .into(),
     );
     side.push(
+        button(if state.previewing {
+            "Previewing…"
+        } else {
+            "Preview voice"
+        })
+        .on_press(Message::PreviewVoice)
+        .width(Length::Fill)
+        .into(),
+    );
+    side.push(
         row![
             label("Volume"),
             slider(0.0f32..=100.0f32, state.volume as f32, Message::VolumeChanged).step(1.0f32),
@@ -925,6 +1141,12 @@ fn view(state: &AppState) -> Element<'_, Message> {
         .spacing(8)
         .align_y(iced::Alignment::Center)
         .into(),
+    );
+    side.push(heading("Conversation").into());
+    side.push(
+        checkbox(state.auto_listen).label("Auto-listen after reply")
+            .on_toggle(Message::AutoListenChanged)
+            .into(),
     );
     side.push(heading("Performance").into());
     side.push(
@@ -962,11 +1184,37 @@ fn view(state: &AppState) -> Element<'_, Message> {
             .into(),
     );
     side.push(heading("Audio").into());
+    let input_labels = device_labels("Default Microphone", &state.input_names);
+    let output_labels = device_labels("Default Speakers", &state.output_names);
     side.push(
-        labeled_row("Input Device", text("Default Microphone").size(13).into()).into(),
+        labeled_row(
+            "Input Device",
+            pick_list(
+                input_labels.clone(),
+                input_labels.get(state.input_idx).cloned(),
+                Message::InputChosen,
+            )
+            .into(),
+        )
+        .into(),
     );
     side.push(
-        labeled_row("Output Device", text("Default Speakers").size(13).into()).into(),
+        labeled_row(
+            "Output Device",
+            pick_list(
+                output_labels.clone(),
+                output_labels.get(state.output_idx).cloned(),
+                Message::OutputChosen,
+            )
+            .into(),
+        )
+        .into(),
+    );
+    side.push(
+        text("The waveform under Talk shows your mic level — speak to test the input device.")
+            .size(11)
+            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
+            .into(),
     );
     side.push(heading("Downloads").into());
     side.push(

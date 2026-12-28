@@ -123,6 +123,16 @@ impl ConversationManager {
         self.config.tts_voice = voice.into();
     }
 
+    /// Speak a short line with the current TTS voice (voice-picker
+    /// preview). The playback wrapper inside the TTS engine plays
+    /// it aloud; no conversation state changes.
+    pub fn preview_speech(&mut self, text: &str) -> Result<(), String> {
+        self.tts
+            .synthesize(text, &self.config.tts_voice)
+            .map(|_| ())
+            .map_err(|e| e.message)
+    }
+
     /// Start a session. Returns the first event to render.
     pub fn start_session(&mut self) -> SessionEvent {
         self.session_counter += 1;
@@ -421,6 +431,21 @@ mod tests {
         assert!(correction_pos > last_spoken_pos);
         assert_eq!(mgr.state(), SessionState::Listening);
         assert_eq!(mgr.turn_count(), 1);
+    }
+
+    #[test]
+    fn preview_speaks_without_a_session() {
+        let mut mgr = manager(
+            "unused",
+            &[],
+            FakePronunciation::default(),
+            CorrectionPolicy::Off,
+        );
+        // No start_session: the voice picker preview must work
+        // before the first Talk, and must not change state.
+        assert!(mgr.preview_speech("Hello!").is_ok());
+        assert_eq!(mgr.state(), SessionState::Idle);
+        assert_eq!(mgr.turn_count(), 0);
     }
 
     #[test]

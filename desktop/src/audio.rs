@@ -154,11 +154,8 @@ impl MicCapture {
         interrupt: Arc<AtomicBool>,
         level: Option<Arc<std::sync::atomic::AtomicU32>>,
     ) -> Result<Self, String> {
-        use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-        let host = cpal::default_host();
-        let device = host
-            .default_input_device()
-            .ok_or_else(|| "no input device".to_string())?;
+        use cpal::traits::{DeviceTrait, StreamTrait};
+        let device = chosen_device(false).ok_or_else(|| "no input device".to_string())?;
         let supported = device
             .default_input_config()
             .map_err(|e| format!("input config: {e}"))?;
@@ -321,6 +318,75 @@ impl MicCapture {
     }
 }
 
+/// Selected input/output devices by cpal name (None = system
+/// default), set from the GUI device dropdowns.
+#[cfg(feature = "mic")]
+static INPUT_DEVICE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+#[cfg(feature = "mic")]
+static OUTPUT_DEVICE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+#[cfg(feature = "mic")]
+pub fn set_input_device(name: Option<String>) {
+    *INPUT_DEVICE.lock().unwrap_or_else(|e| e.into_inner()) = name;
+}
+
+#[cfg(feature = "mic")]
+pub fn set_output_device(name: Option<String>) {
+    *OUTPUT_DEVICE.lock().unwrap_or_else(|e| e.into_inner()) = name;
+}
+
+#[cfg(feature = "mic")]
+fn chosen_device(
+    want_output: bool,
+) -> Option<cpal::Device> {
+    use cpal::traits::{DeviceTrait, HostTrait};
+    let host = cpal::default_host();
+    let want = if want_output {
+        OUTPUT_DEVICE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    } else {
+        INPUT_DEVICE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    };
+    if let Some(name) = want {
+        let found = if want_output {
+            host.output_devices().ok().and_then(|mut it| {
+                it.find(|d| d.name().map(|n| n == name).unwrap_or(false))
+            })
+        } else {
+            host.input_devices().ok().and_then(|mut it| {
+                it.find(|d| d.name().map(|n| n == name).unwrap_or(false))
+            })
+        };
+        if found.is_some() {
+            return found;
+        }
+    }
+    if want_output {
+        host.default_output_device()
+    } else {
+        host.default_input_device()
+    }
+}
+
+/// Names of connected input devices (empty if enumeration fails).
+#[cfg(feature = "mic")]
+pub fn input_device_names() -> Vec<String> {
+    use cpal::traits::HostTrait;
+    cpal::default_host()
+        .input_devices()
+        .map(|it| it.filter_map(|d| cpal::traits::DeviceTrait::name(&d).ok()).collect())
+        .unwrap_or_default()
+}
+
+/// Names of connected output devices (empty if enumeration fails).
+#[cfg(feature = "mic")]
+pub fn output_device_names() -> Vec<String> {
+    use cpal::traits::HostTrait;
+    cpal::default_host()
+        .output_devices()
+        .map(|it| it.filter_map(|d| cpal::traits::DeviceTrait::name(&d).ok()).collect())
+        .unwrap_or_default()
+}
+
 /// Playback volume (percent) for `play_pcm`, set from the GUI
 /// volume slider. Process-wide: one app, one output.
 static PLAYBACK_VOLUME_PCT: AtomicU32 = AtomicU32::new(100);
@@ -340,9 +406,8 @@ pub fn play_pcm(
     interrupt: &Arc<AtomicBool>,
     playing: &Arc<AtomicBool>,
 ) -> bool {
-    use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-    let host = cpal::default_host();
-    let Some(device) = host.default_output_device() else {
+    use cpal::traits::{DeviceTrait, StreamTrait};
+    let Some(device) = chosen_device(true) else {
         return false;
     };
     let Ok(supported) = device.default_output_config() else {

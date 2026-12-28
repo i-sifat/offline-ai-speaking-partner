@@ -12,6 +12,8 @@ cpal = { version = "0.15", optional = true }
 iced = { version = "0.14", optional = true, features = ["smol", "canvas"] }
 # First-run model downloads (rustls; no native TLS dependency).
 ureq = { version = "2", default-features = false, features = ["tls", "gzip"] }
+# Local timestamps in the transcript.
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [features]
 # audio.cpp GGUF adapters (ASR + TTS Vulkan/CPU). Needs libaudiocpp.so
