@@ -403,6 +403,22 @@ pub fn playback_level() -> f32 {
     PLAYBACK_LEVEL_MILLI.load(Ordering::SeqCst) as f32 / 1000.0
 }
 
+/// When true, `play_pcm` is skipped by the TTS wrapper:
+/// used when synthesizing purely to save a WAV file, so
+/// downloading a reply does not also play it aloud.
+#[cfg(feature = "mic")]
+static SUPPRESS_PLAYBACK: AtomicBool = AtomicBool::new(false);
+
+#[cfg(feature = "mic")]
+pub fn set_suppress_playback(on: bool) {
+    SUPPRESS_PLAYBACK.store(on, Ordering::SeqCst);
+}
+
+#[cfg(feature = "mic")]
+pub fn playback_suppressed() -> bool {
+    SUPPRESS_PLAYBACK.load(Ordering::SeqCst)
+}
+
 /// Set playback volume, 0 (mute) to 100.
 pub fn set_playback_volume(pct: u32) {
     PLAYBACK_VOLUME_PCT.store(pct.min(100), Ordering::SeqCst);

@@ -293,7 +293,14 @@ impl TtsEngine for PlayingTts {
                 cap.extend_from_slice(&samples[..samples.len().min(room)]);
             }
         }
-        crate::audio::play_pcm(&samples, self.inner.sample_rate(), &self.interrupt, &self.playing);
+        if !crate::audio::playback_suppressed() {
+            crate::audio::play_pcm(
+                &samples,
+                self.inner.sample_rate(),
+                &self.interrupt,
+                &self.playing,
+            );
+        }
         Ok(samples)
     }
 }

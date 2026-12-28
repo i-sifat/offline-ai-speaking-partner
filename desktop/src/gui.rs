@@ -124,7 +124,15 @@ enum WorkerCmd {
     /// One typed conversation turn (no mic involved).
     TextTurn(String, EngineOptions, Arc<AtomicBool>, Arc<AtomicBool>),
     /// Write the last reply's captured audio to a WAV file.
-    SaveLastAudio,
+    SaveLastAudioTo(PathBuf),
+    /// Synthesize this text (without playing it) and save to a WAV.
+    SaveReplyAudio(
+        String,
+        PathBuf,
+        EngineOptions,
+        Arc<AtomicBool>,
+        Arc<AtomicBool>,
+    ),
     StopPreview(Arc<AtomicBool>),
     /// Mic thread stopped itself (auto-listen off): sync the UI.
     MicStopped,
@@ -244,6 +252,56 @@ fn save_persisted(state: &AppState) {
     }
 }
 
+/// What a save prompt writes: the last captured reply, or a
+/// specific AI message re-synthesized for the file.
+#[derive(Debug, Clone)]
+enum SaveTarget {
+    LastAudio,
+    Message(String),
+}
+
+#[derive(Debug, Clone)]
+struct SavePrompt {
+    filename: String,
+    folder_idx: usize,
+    target: SaveTarget,
+}
+
+fn save_folders() -> Vec<(String, PathBuf)> {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    vec![
+        ("Downloads".to_string(), downloads_dir()),
+        ("Home".to_string(), home.clone()),
+        ("Documents".to_string(), home.join("Documents")),
+    ]
+}
+
+fn suggested_filename(text: &str) -> String {
+    let mut slug = String::new();
+    for word in text.split_whitespace().take(5) {
+        let clean: String = word
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect::<String>()
+            .to_lowercase();
+        if !clean.is_empty() {
+            if !slug.is_empty() {
+                slug.push('-');
+            }
+            slug.push_str(&clean);
+        }
+        if slug.len() >= 36 {
+            break;
+        }
+    }
+    if slug.is_empty() {
+        slug = "reply".to_string();
+    }
+    format!("{}.wav", &slug[..slug.len().min(40)])
+}
+
 pub struct AppState {
     status: Status,
     transcript: Vec<Line>,
@@ -302,6 +360,8 @@ pub struct AppState {
     last_save: std::time::Instant,
     /// Typed-message composer contents.
     draft: String,
+    /// Open save-audio prompt, if any.
+    save_prompt: Option<SavePrompt>,
     /// Last known window width; the settings sidebar
     /// auto-collapses below 1050px so the conversation
     /// area is never crushed.
@@ -438,6 +498,7 @@ impl Default for AppState {
             settings_dirty: false,
             last_save: std::time::Instant::now(),
             draft: String::new(),
+            save_prompt: None,
             win_w: 1220.0,
             sidebar_anim: 1.0,
             level_smooth: 0.0,
@@ -681,26 +742,68 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                     let _ = event_tx.send(UiEvent::Events(events));
                 }
             }
-            Ok(WorkerCmd::SaveLastAudio) => {
+            Ok(WorkerCmd::SaveLastAudioTo(path)) => {
                 if last_reply_audio.is_empty() {
                     let _ = event_tx.send(UiEvent::NoticeLine(
                         "No reply audio yet — have a conversation first.".to_string(),
                     ));
-                } else {
-                    let dir = downloads_dir().join("speaking-partner-replies");
-                    let _ = std::fs::create_dir_all(&dir);
-                    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-                    let path = dir.join(format!("reply-{stamp}.wav"));
+                } else if let Some(parent) = path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
                     let msg = match crate::wav::write_wav_pcm16(
                         &path,
                         &last_reply_audio,
                         last_reply_sr,
                     ) {
-                        Ok(()) => format!("Saved reply audio to {}", path.display()),
+                        Ok(()) => format!("Saved audio to {}", path.display()),
                         Err(e) => format!("Could not save audio: {e}"),
                     };
                     let _ = event_tx.send(UiEvent::NoticeLine(msg));
                 }
+            }
+            Ok(WorkerCmd::SaveReplyAudio(text, path, opts, interrupt, playing)) => {
+                if manager.is_none() {
+                    match build_manager(&opts, Some((interrupt.clone(), playing.clone(), true))) {
+                        Ok((m, cap, sr, _p, _v)) => {
+                            captured = Some((cap, sr));
+                            let mut m = m;
+                            let _ = m.start_session();
+                            manager = Some(m);
+                            current_interrupt = Some(interrupt.clone());
+                            let _ = event_tx.send(UiEvent::EngineReady);
+                        }
+                        Err(e) => {
+                            let _ = event_tx.send(UiEvent::NoticeLine(format!(
+                                "Could not load voices: {e}"
+                            )));
+                            continue;
+                        }
+                    }
+                }
+                #[cfg(feature = "mic")]
+                crate::audio::set_suppress_playback(true);
+                let result = match manager.as_mut() {
+                    Some(mgr) => mgr.preview_speech(&text),
+                    None => Err("no engine loaded".to_string()),
+                };
+                #[cfg(feature = "mic")]
+                crate::audio::set_suppress_playback(false);
+                let (audio, sr) = drain_capture(&captured);
+                let msg = match result {
+                    Err(e) => format!("Could not synthesize audio: {e}"),
+                    Ok(()) if audio.is_empty() => {
+                        "Nothing captured — try Preview first.".to_string()
+                    }
+                    Ok(()) => {
+                        if let Some(parent) = path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        match crate::wav::write_wav_pcm16(&path, &audio, sr) {
+                            Ok(()) => format!("Saved audio to {}", path.display()),
+                            Err(e) => format!("Could not save audio: {e}"),
+                        }
+                    }
+                };
+                let _ = event_tx.send(UiEvent::NoticeLine(msg));
             }
             Ok(WorkerCmd::SetMode(mode)) => {
                 if let Some(mgr) = manager.as_mut() {
@@ -739,6 +842,11 @@ enum Message {
     DraftChanged(String),
     SendText,
     SaveAudio,
+    DownloadPressed(String),
+    SavePromptFilename(String),
+    SavePromptFolder(usize),
+    SavePromptConfirm,
+    SavePromptCancel,
     ExportTranscript,
     ClearTranscript,
     ClearCancel,
@@ -1107,7 +1215,9 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::EscapePressed => {
-            if state.clear_phase == 1 {
+            if state.save_prompt.is_some() {
+                state.save_prompt = None;
+            } else if state.clear_phase == 1 {
                 state.clear_phase = 0;
             } else if state.show_settings {
                 state.show_settings = false;
@@ -1180,7 +1290,66 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::SaveAudio => {
-            state.send(WorkerCmd::SaveLastAudio);
+            let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+            state.save_prompt = Some(SavePrompt {
+                filename: format!("reply-{stamp}.wav"),
+                folder_idx: 0,
+                target: SaveTarget::LastAudio,
+            });
+            Task::none()
+        }
+        Message::DownloadPressed(text) => {
+            state.save_prompt = Some(SavePrompt {
+                filename: suggested_filename(&text),
+                folder_idx: 0,
+                target: SaveTarget::Message(text),
+            });
+            Task::none()
+        }
+        Message::SavePromptFilename(v) => {
+            if let Some(prompt) = state.save_prompt.as_mut() {
+                prompt.filename = v;
+            }
+            Task::none()
+        }
+        Message::SavePromptFolder(idx) => {
+            if let Some(prompt) = state.save_prompt.as_mut() {
+                prompt.folder_idx = idx;
+            }
+            Task::none()
+        }
+        Message::SavePromptCancel => {
+            state.save_prompt = None;
+            Task::none()
+        }
+        Message::SavePromptConfirm => {
+            if let Some(prompt) = state.save_prompt.take() {
+                let folders = save_folders();
+                let folder = folders
+                    .get(prompt.folder_idx)
+                    .map(|(_, p)| p.clone())
+                    .unwrap_or_else(|| downloads_dir());
+                let name = PathBuf::from(&prompt.filename)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or_else(|| "reply.wav".to_string());
+                let path = folder.join(name);
+                match prompt.target {
+                    SaveTarget::LastAudio => {
+                        state.send(WorkerCmd::SaveLastAudioTo(path));
+                    }
+                    SaveTarget::Message(text) => {
+                        state.send(WorkerCmd::SaveReplyAudio(
+                            text,
+                            path,
+                            state.engine_options(),
+                            state.interrupt.clone(),
+                            state.playing.clone(),
+                        ));
+                    }
+                }
+            }
             Task::none()
         }
         Message::PreviewVoice => {
@@ -1941,11 +2110,30 @@ fn view(state: &AppState) -> Element<'_, Message> {
                         .spacing(8)
                         .into(),
                         text(at).size(15).into(),
-                        button(text("Replay").size(12))
+                        row![
+                            button(text("Replay").size(12))
+                                .style(app_button_style)
+                                .padding([6, 12])
+                                .on_press(Message::ReplayText(at.clone())),
+                            button(
+                                row![
+                                    text("\u{e20c}".to_string())
+                                        .size(13)
+                                        .font(iced::Font {
+                                            family: iced::font::Family::Name("Phosphor"),
+                                            ..iced::Font::default()
+                                        })
+                                        .color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)),
+                                    text("Save").size(12),
+                                ]
+                                .spacing(6),
+                            )
                             .style(app_button_style)
                             .padding([6, 12])
-                            .on_press(Message::ReplayText(at.clone()))
-                            .into(),
+                            .on_press(Message::DownloadPressed(at.clone())),
+                        ]
+                        .spacing(8)
+                        .into(),
                     ];
                     idx += 1;
                     if let Some(Line::Correction(tip)) = state.transcript.get(idx) {
@@ -2089,6 +2277,80 @@ fn view(state: &AppState) -> Element<'_, Message> {
         .spacing(8)
         .into(),
     );
+    if let Some(prompt) = &state.save_prompt {
+        let folders = save_folders();
+        let folder_path = folders
+            .get(prompt.folder_idx)
+            .map(|(_, path)| path.clone())
+            .unwrap_or_else(downloads_dir);
+        let clean_name = PathBuf::from(&prompt.filename)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| "reply.wav".to_string());
+        let full_path = folder_path.join(&clean_name);
+        let chips: Vec<Element<'_, Message>> = folders
+            .iter()
+            .enumerate()
+            .map(|(i, (name, _))| {
+                let active = i == prompt.folder_idx;
+                button(text(name.clone()).size(13))
+                    .padding([8, 14])
+                    .style(if active {
+                        crate::theme::primary_button_style
+                    } else {
+                        app_button_style
+                    })
+                    .on_press(Message::SavePromptFolder(i))
+                    .into()
+            })
+            .collect();
+        left.push(
+            container(
+                column![
+                    row![
+                        text("Save reply audio").size(15).font(semibold()),
+                        Space::new().width(Length::Fill),
+                        button(text("\u{e4f6}".to_string()).size(15).font(iced::Font {
+                            family: iced::font::Family::Name("Phosphor"),
+                            ..iced::Font::default()
+                        }))
+                        .style(app_button_style)
+                        .padding([6, 10])
+                        .on_press(Message::SavePromptCancel),
+                    ]
+                    .spacing(8)
+                    .align_y(iced::Alignment::Center),
+                    text_input("filename.wav", &prompt.filename)
+                        .on_input(Message::SavePromptFilename)
+                        .on_submit(Message::SavePromptConfirm)
+                        .padding([10, 12])
+                        .width(Length::Fill),
+                    row(chips).spacing(8),
+                    text(full_path.display().to_string())
+                        .size(12)
+                        .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                    row![
+                        Space::new().width(Length::Fill),
+                        button("Cancel")
+                            .style(app_button_style)
+                            .padding([10, 18])
+                            .on_press(Message::SavePromptCancel),
+                        button("Save")
+                            .style(crate::theme::primary_button_style)
+                            .padding([10, 22])
+                            .on_press(Message::SavePromptConfirm),
+                    ]
+                    .spacing(8),
+                ]
+                .spacing(12),
+            )
+            .padding(16)
+            .style(|_| card_style())
+            .width(Length::Fill)
+            .into(),
+        );
+    }
     if !state.download_status.is_empty() {
         left.push(
             container(
