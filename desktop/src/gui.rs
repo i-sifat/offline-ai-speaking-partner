@@ -1376,7 +1376,9 @@ impl Program<Message> for OrbProgram {
     ) -> Vec<Geometry> {
         let mut frame = Frame::new(_renderer, bounds.size());
         let center = bounds.center();
-        let base_r = (bounds.width.min(bounds.height) * 0.32).max(10.0);
+        // Radius capped by height so the full orb (glow
+        // included) always fits inside the canvas.
+        let base_r = (bounds.height * 0.30).min(bounds.width * 0.16).max(10.0);
         let t = self.tick as f64;
         let (rgb, pulse, speed): ((f32, f32, f32), f64, f64) = match self.mode {
             OrbMode::Idle => ((0.45, 0.42, 0.85), 0.04 * (0.5 + 0.5 * (t * 0.25).sin()), 0.25),
@@ -1900,14 +1902,10 @@ fn view(state: &AppState) -> Element<'_, Message> {
 
     let mut left: Vec<Element<'_, Message>> = Vec::new();
     left.push(
-        container(
-            Canvas::new(OrbProgram { mode, level, tick: state.tick })
-                .width(if state.win_w < 850.0 { 240 } else { 280 })
-                .height(if state.win_w < 850.0 { 240 } else { 280 }),
-        )
-        .width(Length::Fill)
-        .align_x(iced::Alignment::Center)
-        .into(),
+        Canvas::new(OrbProgram { mode, level, tick: state.tick })
+            .width(Length::Fill)
+            .height(if state.win_w < 850.0 { 230 } else { 270 })
+            .into(),
     );
     let _ = &big_status;
     if matches!(state.status, Status::Error(_)) {
