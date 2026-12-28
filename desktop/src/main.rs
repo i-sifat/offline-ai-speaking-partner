@@ -14,6 +14,7 @@ mod engine_factory;
 mod models_download;
 #[cfg(feature = "gui")]
 mod gui;
+#[cfg(feature = "gui")]
 mod theme;
 mod wav;
 
