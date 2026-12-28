@@ -170,7 +170,7 @@ cargo build --release -p speaking-partner-desktop \
   --target x86_64-pc-windows-gnu --features audiocpp,gpu,mic,gui || true
 
 echo "== pass 2: relink with the static archives rescanned"
-export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,--start-group -C link-arg=-l:libllama.a -C link-arg=-l:ggml.a -C link-arg=-l:ggml-base.a -C link-arg=-l:ggml-cpu.a -C link-arg=-l:ggml-vulkan.a -C link-arg=-l:libllama-common.a -C link-arg=-Wl,--end-group -C link-arg=-lmsvcrt -C link-arg=-lmingwex -C link-arg=-static-libgcc -C link-arg=-static-libstdc++ -C link-arg=-lstdc++ -C link-arg=-lgomp -C link-arg=-lkernel32 -C link-arg=-ladvapi32"
+export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,--start-group -C link-arg=-l:libllama.a -C link-arg=-l:ggml.a -C link-arg=-l:ggml-base.a -C link-arg=-l:ggml-cpu.a -C link-arg=-l:ggml-vulkan.a -C link-arg=-l:libllama-common.a -C link-arg=-Wl,--end-group -C link-arg=-lmsvcrt -C link-arg=-lmingwex -C link-arg=-static-libgcc -C link-arg=-static-libstdc++ -C link-arg=-lstdc++ -C link-arg=-lgomp -C link-arg=-lkernel32 -C link-arg=-ladvapi32 -C link-arg=-L$WSDK/Lib -C link-arg=-lvulkan"
 cargo build --release -p speaking-partner-desktop \
   --target x86_64-pc-windows-gnu --features audiocpp,gpu,mic,gui
 

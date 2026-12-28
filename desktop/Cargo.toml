@@ -13,7 +13,7 @@ iced = { version = "0.14", optional = true, features = ["smol", "canvas"] }
 # First-run model downloads (rustls; no native TLS dependency).
 ureq = { version = "2", default-features = false, features = ["tls", "gzip"] }
 # Local timestamps in the transcript.
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"], optional = true }
 
 [features]
 # audio.cpp GGUF adapters (ASR + TTS Vulkan/CPU). Needs libaudiocpp.so
@@ -29,4 +29,4 @@ gpu = ["llama-cpu", "speaking-partner-engines-desktop/llama-vulkan"]
 mic = ["dep:cpal"]
 # Minimal iced GUI (Elm architecture over the core event model).
 # Implies `mic` because the GUI loop plays replies aloud.
-gui = ["dep:iced", "mic"]
+gui = ["dep:iced", "mic", "dep:chrono"]

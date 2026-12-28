@@ -9,7 +9,8 @@
 #[cfg(feature = "mic")]
 use std::collections::VecDeque;
 #[cfg(feature = "mic")]
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicU32, Ordering};
 #[cfg(feature = "mic")]
 use std::sync::{mpsc, Arc, Mutex};
 #[cfg(feature = "mic")]
