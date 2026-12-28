@@ -1262,7 +1262,7 @@ impl Program<Message> for WaveProgram {
         let mut frame = Frame::new(_renderer, bounds.size());
         let n = self.levels.len().max(1) as f32;
         let slot = bounds.width / 56.0;
-        let mid = bounds.center().y;
+        let mid = bounds.height / 2.0;
         let col = if self.active {
             Color { r: 1.0, g: 0.62, b: 0.28, a: 0.95 }
         } else {
@@ -1297,7 +1297,7 @@ impl Program<Message> for SpinnerProgram {
         _cursor: mouse::Cursor,
     ) -> Vec<Geometry> {
         let mut frame = Frame::new(_renderer, bounds.size());
-        let center = bounds.center();
+        let center = iced::Point::new(bounds.width / 2.0, bounds.height / 2.0);
         let phase = (self.tick / 2) % 8;
         for i in 0..8u64 {
             let ang = (i as f64) * std::f64::consts::FRAC_PI_4;
@@ -1375,7 +1375,7 @@ impl Program<Message> for OrbProgram {
         _cursor: mouse::Cursor,
     ) -> Vec<Geometry> {
         let mut frame = Frame::new(_renderer, bounds.size());
-        let center = bounds.center();
+        let center = iced::Point::new(bounds.width / 2.0, bounds.height / 2.0);
         // Radius capped by height so the full orb (glow
         // included) always fits inside the canvas.
         let base_r = (bounds.height * 0.30).min(bounds.width * 0.16).max(10.0);
