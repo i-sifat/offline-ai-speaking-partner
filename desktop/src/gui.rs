@@ -99,6 +99,9 @@ pub struct AppState {
     // the profile/backend changes or a fresh model download lands.
     engine_built: bool,
     engine_dirty: bool,
+    // Recent mic levels for the recorder-style waveform.
+    // Written only on the UI thread (Poll), read only by view.
+    wave: Vec<f32>,
 }
 
 impl Default for AppState {
@@ -133,6 +136,7 @@ impl Default for AppState {
             download_status: String::new(),
             engine_built: false,
             engine_dirty: true,
+            wave: Vec::new(),
         }
     }
 }
@@ -240,6 +244,11 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                 }
             }
             Ok(WorkerCmd::Audio(samples)) => {
+                eprintln!(
+                    "[gui] audio segment: {} samples ({:.1}s)",
+                    samples.len(),
+                    samples.len() as f32 / 16_000.0
+                );
                 if let Some(mgr) = manager.as_mut() {
                     let flag = current_interrupt.clone();
                     if let Some(f) = &flag {
@@ -248,6 +257,7 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                     let events = mgr.process_turn(&samples, &move || {
                         flag.as_ref().map(|f| f.load(Ordering::SeqCst)).unwrap_or(false)
                     });
+                    eprintln!("[gui] turn events: {}", events.len());
                     let _ = event_tx.send(UiEvent::Events(events));
                 }
             }
@@ -299,6 +309,15 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
     match message {
         Message::Poll => {
             state.tick += 1;
+            if state.mic_on {
+                let lvl = (state.mic_level.load(Ordering::SeqCst) as f32 / 1000.0).clamp(0.0, 1.0);
+                state.wave.push(lvl);
+                if state.wave.len() > 56 {
+                    state.wave.drain(..state.wave.len() - 56);
+                }
+            } else if !state.wave.is_empty() {
+                state.wave.clear();
+            }
             let mut drained = Vec::new();
             if let Ok(rx) = state.event_rx.lock() {
                 while let Ok(ev) = rx.try_recv() {
@@ -465,6 +484,44 @@ enum OrbMode {
     Error,
 }
 
+struct WaveProgram {
+    levels: Vec<f32>,
+    active: bool,
+}
+
+impl Program<Message> for WaveProgram {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        _renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = Frame::new(_renderer, bounds.size());
+        let n = self.levels.len().max(1) as f32;
+        let slot = bounds.width / 56.0;
+        let mid = bounds.center().y;
+        let col = if self.active {
+            Color { r: 1.0, g: 0.62, b: 0.28, a: 0.95 }
+        } else {
+            Color { r: 0.5, g: 0.55, b: 0.65, a: 0.35 }
+        };
+        for (i, lvl) in self.levels.iter().enumerate() {
+            let h = (lvl * bounds.height * 0.46).max(1.5);
+            let x = i as f32 * slot;
+            frame.fill(
+                &Path::rectangle(iced::Point::new(x + slot * 0.22, mid - h), iced::Size::new(slot * 0.56, h * 2.0)),
+                col,
+            );
+        }
+        let _ = n;
+        vec![frame.into_geometry()]
+    }
+}
+
 struct OrbProgram {
     mode: OrbMode,
     level: f32,
@@ -605,6 +662,15 @@ fn view(state: &AppState) -> Element<'_, Message> {
         })
         .width(Length::Fill)
         .height(220)
+        .into(),
+    );
+    content.push(
+        Canvas::new(WaveProgram {
+            levels: state.wave.clone(),
+            active: state.mic_on,
+        })
+        .width(Length::Fill)
+        .height(56)
         .into(),
     );
     content.push(
