@@ -1376,7 +1376,7 @@ impl Program<Message> for OrbProgram {
     ) -> Vec<Geometry> {
         let mut frame = Frame::new(_renderer, bounds.size());
         let center = bounds.center();
-        let base_r = (bounds.width.min(bounds.height) * 0.30).max(10.0);
+        let base_r = (bounds.width.min(bounds.height) * 0.34).max(10.0);
         let t = self.tick as f64;
         let (rgb, pulse, speed): ((f32, f32, f32), f64, f64) = match self.mode {
             OrbMode::Idle => ((0.45, 0.42, 0.85), 0.04 * (0.5 + 0.5 * (t * 0.25).sin()), 0.25),
@@ -1804,19 +1804,21 @@ fn view(state: &AppState) -> Element<'_, Message> {
     left.push(
         Canvas::new(OrbProgram { mode, level, tick: state.tick })
             .width(Length::Fill)
-            .height(if state.win_w < 850.0 { 180 } else { 230 })
+            .height(if state.win_w < 850.0 { 240 } else { 300 })
             .into(),
     );
-    left.push(
-        container(text(big_status).size(26).font(semibold()))
-            .center_x(Length::Fill)
-            .into(),
-    );
+    let _ = &big_status;
+    let is_error = matches!(state.status, Status::Error(_));
     left.push(
         container(
             text(small_status)
-                .size(13)
-                .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                .size(if is_error { 14 } else { 13 })
+                .font(if is_error { semibold() } else { iced::Font::default() })
+                .color(if is_error {
+                    sp_color(SP_RED.0, SP_RED.1, SP_RED.2)
+                } else {
+                    sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)
+                }),
         )
         .center_x(Length::Fill)
         .into(),
