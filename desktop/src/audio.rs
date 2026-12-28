@@ -9,7 +9,7 @@
 #[cfg(feature = "mic")]
 use std::collections::VecDeque;
 #[cfg(feature = "mic")]
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 #[cfg(feature = "mic")]
 use std::sync::{mpsc, Arc, Mutex};
 #[cfg(feature = "mic")]
@@ -321,6 +321,15 @@ impl MicCapture {
     }
 }
 
+/// Playback volume (percent) for `play_pcm`, set from the GUI
+/// volume slider. Process-wide: one app, one output.
+static PLAYBACK_VOLUME_PCT: AtomicU32 = AtomicU32::new(100);
+
+/// Set playback volume, 0 (mute) to 100.
+pub fn set_playback_volume(pct: u32) {
+    PLAYBACK_VOLUME_PCT.store(pct.min(100), Ordering::SeqCst);
+}
+
 /// Play samples on the default output device, polling `interrupt`.
 /// Returns true if playback completed, false if interrupted.
 /// Sets `playing` for the duration (used by the mic barge-in monitor).
@@ -346,6 +355,12 @@ pub fn play_pcm(
     let mut resampler = LinearResampler::new(sample_rate, out_rate);
     let mut mono = Vec::new();
     resampler.push(samples, &mut mono);
+    let gain = PLAYBACK_VOLUME_PCT.load(Ordering::SeqCst) as f32 / 100.0;
+    if gain != 1.0 {
+        for sample in mono.iter_mut() {
+            *sample = (*sample * gain).clamp(-1.0, 1.0);
+        }
+    }
     // Expand mono to the device channel count (duplicate per frame)
     // so interleaved slots stay in frame alignment.
     let interleaved: Vec<f32> = mono

@@ -17,7 +17,7 @@
 use crate::engine_factory::{build_manager, EngineOptions};
 use crate::audio::MicCapture;
 use iced::widget::canvas::{Canvas, Frame, Geometry, Path, Program};
-use iced::widget::{button, column, container, pick_list, row, scrollable, text, Space};
+use iced::widget::{button, column, container, pick_list, row, scrollable, slider, text, Space};
 use iced::{mouse, Color, Rectangle, Renderer, Theme};
 use iced::{Element, Length, Subscription, Task};
 use speaking_partner_core::config::AccentProfile;
@@ -34,17 +34,6 @@ enum Status {
     Loading,
     Listening,
     Error(String),
-}
-
-impl Status {
-    fn label(&self) -> String {
-        match self {
-            Status::Idle => "Tap Talk to start".to_string(),
-            Status::Loading => "Getting ready…".to_string(),
-            Status::Listening => "Listening…".to_string(),
-            Status::Error(e) => format!("Something went wrong: {e}"),
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -102,6 +91,7 @@ pub struct AppState {
     // Recent mic levels for the recorder-style waveform.
     // Written only on the UI thread (Poll), read only by view.
     wave: Vec<f32>,
+    volume: u32,
 }
 
 impl Default for AppState {
@@ -123,7 +113,7 @@ impl Default for AppState {
             profile_idx,
             voice_idx: 0,
             backend_idx: 0,
-            show_settings: false,
+            show_settings: true,
             mic_on: false,
             pending_turn: false,
             cmd_tx: Some(cmd_tx),
@@ -137,6 +127,7 @@ impl Default for AppState {
             engine_built: false,
             engine_dirty: true,
             wave: Vec::new(),
+            volume: 80,
         }
     }
 }
@@ -294,6 +285,7 @@ enum Message {
     VoiceChosen(String),
     BackendChosen(String),
     DownloadModels,
+    VolumeChanged(f32),
     Poll,
 }
 
@@ -415,6 +407,12 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             }
             Task::none()
         }
+        Message::VolumeChanged(v) => {
+            state.volume = v.round().clamp(0.0, 100.0) as u32;
+            #[cfg(feature = "mic")]
+            crate::audio::set_playback_volume(state.volume);
+            Task::none()
+        }
         Message::DownloadModels => {
             state.download_status = "Downloading models (one-time, ~3.4 GiB)…".to_string();
             state.send(WorkerCmd::Download(state.engine_options().models_root.clone()));
@@ -522,6 +520,47 @@ impl Program<Message> for WaveProgram {
     }
 }
 
+struct LogoProgram {
+    level: f32,
+    tick: u64,
+    active: bool,
+}
+
+impl Program<Message> for LogoProgram {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        _renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = Frame::new(_renderer, bounds.size());
+        let heights = [0.45f32, 0.8, 1.0, 0.65, 0.35];
+        let t = self.tick as f32;
+        let col = Color::from_rgb8(121, 87, 245);
+        for (i, h) in heights.iter().enumerate() {
+            let anim = if self.active {
+                0.65 + 0.35 * (t * 0.7 + i as f32 * 1.3).sin().max(0.0) + self.level
+            } else {
+                1.0
+            };
+            let bh = (bounds.height * h * anim).clamp(2.0, bounds.height);
+            let x = i as f32 * (bounds.width / 5.0);
+            frame.fill(
+                &Path::rectangle(
+                    iced::Point::new(x + 1.5, (bounds.height - bh) / 2.0),
+                    iced::Size::new(4.0, bh),
+                ),
+                col,
+            );
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
 struct OrbProgram {
     mode: OrbMode,
     level: f32,
@@ -599,153 +638,398 @@ fn orb_mode(state: &AppState) -> (OrbMode, f32) {
     }
 }
 
+fn sp_color(r: u8, g: u8, b: u8) -> Color {
+    Color::from_rgb8(r, g, b)
+}
+
+const SP_PURPLE: (u8, u8, u8) = (121, 87, 245);
+const SP_BLUE: (u8, u8, u8) = (57, 139, 255);
+const SP_LAVENDER: (u8, u8, u8) = (169, 154, 255);
+const SP_MUTED: (u8, u8, u8) = (163, 163, 186);
+const SP_GREEN: (u8, u8, u8) = (53, 214, 154);
+const SP_RED: (u8, u8, u8) = (241, 107, 120);
+const SP_SURFACE: (u8, u8, u8) = (23, 24, 39);
+
+fn surface_style() -> container::Style {
+    container::Style {
+        background: Some(iced::Background::Color(sp_color(
+            SP_SURFACE.0, SP_SURFACE.1, SP_SURFACE.2,
+        ))),
+        border: iced::Border::default()
+            .rounded(14)
+            .color(sp_color(38, 40, 64))
+            .width(1),
+        ..container::Style::default()
+    }
+}
+
+/// (big status, small instruction, dot color)
+fn status_texts(state: &AppState) -> (String, String, Color) {
+    let muted = sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2);
+    let _ = muted;
+    match &state.status {
+        Status::Error(msg) => (
+            "Something went wrong".to_string(),
+            msg.clone(),
+            sp_color(SP_RED.0, SP_RED.1, SP_RED.2),
+        ),
+        Status::Loading => (
+            "Getting ready…".to_string(),
+            "Loading models (first Talk only)…".to_string(),
+            sp_color(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2),
+        ),
+        Status::Listening => (
+            "Listening…".to_string(),
+            "I'm listening. Take your time.".to_string(),
+            sp_color(SP_BLUE.0, SP_BLUE.1, SP_BLUE.2),
+        ),
+        Status::Idle => {
+            if state.playing.load(Ordering::SeqCst) {
+                (
+                    "Speaking…".to_string(),
+                    "Speaking my response…".to_string(),
+                    sp_color(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2),
+                )
+            } else {
+                (
+                    "Ready to talk".to_string(),
+                    "Tap Talk and speak naturally.".to_string(),
+                    sp_color(SP_GREEN.0, SP_GREEN.1, SP_GREEN.2),
+                )
+            }
+        }
+    }
+}
+
+fn labeled_row<'a>(title: &'static str, control: Element<'a, Message>) -> Element<'a, Message> {
+    row![
+        text(title).size(13),
+        Space::new().width(Length::Fill),
+        control
+    ]
+    .spacing(8)
+    .into()
+}
+
 fn view(state: &AppState) -> Element<'_, Message> {
     let profile = state.current_profile();
     let (mode, level) = orb_mode(state);
-    // While the worker is speaking, the orb pulses with playback
-    // state; while listening it follows the real mic level.
     let (mode, level) = if state.playing.load(Ordering::SeqCst) {
         (OrbMode::Speaking, level.max(0.3))
     } else {
         (mode, level)
     };
+    let (big_status, small_status, dot) = status_texts(state);
+    let backend = backend_label(state.backend_idx);
 
+    // ---------- top bar ----------
+    let top_bar = row![
+        Canvas::new(LogoProgram {
+            level,
+            tick: state.tick,
+            active: state.mic_on || state.playing.load(Ordering::SeqCst),
+        })
+        .width(46)
+        .height(28),
+        text("Speaking Partner").size(20),
+        Space::new().width(Length::Fill),
+        text("●").size(12).color(dot),
+        text(format!("Local · LLM: Gemma 4 E2B · TTS: {backend}")).size(13),
+        Space::new().width(Length::Fill),
+        button("Settings").on_press(Message::ToggleSettings),
+    ]
+    .spacing(10)
+    .align_y(iced::Alignment::Center)
+    .padding(10);
+
+    // ---------- transcript ----------
     let mut lines: Vec<Element<'_, Message>> = Vec::new();
     if state.transcript.is_empty() {
         lines.push(
-            text("Tap Talk and speak naturally.\nCorrections will appear quietly under the reply.")
+            text("Your conversation will appear here.\nCorrections will appear quietly under the reply.")
                 .size(14)
+                .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
                 .into(),
         );
     }
     for line in &state.transcript {
         match line {
-            Line::User(t) => lines.push(text(format!("You:  {t}")).size(15).into()),
-            Line::Partner(t) => lines.push(text(format!("Partner:  {t}")).size(15).into()),
-            Line::Correction(t) => lines.push(text(format!("Tip: {t}")).size(12).into()),
-            Line::Note(t) => lines.push(text(t.clone()).size(12).into()),
+            Line::User(t) => lines.push(
+                row![
+                    text("You").size(12).color(sp_color(SP_BLUE.0, SP_BLUE.1, SP_BLUE.2)),
+                    text(t).size(15),
+                ]
+                .spacing(10)
+                .into(),
+            ),
+            Line::Partner(t) => lines.push(
+                row![
+                    text("AI").size(12).color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)),
+                    text(t).size(15),
+                ]
+                .spacing(10)
+                .into(),
+            ),
+            Line::Correction(t) => lines.push(
+                text(format!("Tip: {t}"))
+                    .size(12)
+                    .color(sp_color(SP_GREEN.0, SP_GREEN.1, SP_GREEN.2))
+                    .into(),
+            ),
+            Line::Note(t) => lines.push(
+                text(t.clone())
+                    .size(12)
+                    .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
+                    .into(),
+            ),
         }
     }
+    let transcript_panel = container(scrollable(column(lines).spacing(10).padding(4)).height(Length::Fill))
+        .padding(14)
+        .style(|_| surface_style())
+        .width(Length::Fill)
+        .height(Length::Fill);
 
-    let mut content: Vec<Element<'_, Message>> = Vec::new();
-    content.push(
-        row![
-            text("Speaking Partner").size(20),
-            Space::new().width(Length::Fill),
-            button(if state.show_settings {
-                "Hide voices"
-            } else {
-                "Voices"
-            })
-            .on_press(Message::ToggleSettings),
-        ]
-        .spacing(8)
-        .into(),
+    // ---------- left column ----------
+    let talk_button = button(
+        text(if state.mic_on { "Stop" } else { "Talk" })
+            .size(24)
+            .color(Color::WHITE),
+    )
+    .padding([18, 64])
+    .style(|_, _status| button::Style {
+        background: Some(iced::Background::Color(sp_color(
+            SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2,
+        ))),
+        text_color: Color::WHITE,
+        border: iced::Border::default().rounded(50),
+        shadow: iced::Shadow {
+            color: Color::from_rgba8(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2, 0.35),
+            offset: iced::Vector::new(0.0, 4.0),
+            blur_radius: 18.0,
+        },
+        snap: true,
+    })
+    .on_press(Message::ToggleMic);
+
+    let wave = |active: bool| {
+        Canvas::new(WaveProgram {
+            levels: state.wave.clone(),
+            active,
+        })
+        .width(Length::Fill)
+        .height(48)
+    };
+
+    let mut left: Vec<Element<'_, Message>> = Vec::new();
+    left.push(
+        Canvas::new(OrbProgram { mode, level, tick: state.tick })
+            .width(Length::Fill)
+            .height(230)
+            .into(),
     );
-    content.push(
-        container(text(state.status.label()).size(14))
+    left.push(
+        container(text(big_status).size(26))
             .center_x(Length::Fill)
             .into(),
     );
-    if !state.download_status.is_empty() {
-        content.push(
-            container(text(state.download_status.clone()).size(12))
-                .center_x(Length::Fill)
-                .into(),
-        );
-    }
-    content.push(
-        Canvas::new(OrbProgram {
-            mode,
-            level,
-            tick: state.tick,
-        })
-        .width(Length::Fill)
-        .height(220)
-        .into(),
-    );
-    content.push(
-        Canvas::new(WaveProgram {
-            levels: state.wave.clone(),
-            active: state.mic_on,
-        })
-        .width(Length::Fill)
-        .height(56)
-        .into(),
-    );
-    content.push(
-        scrollable(column(lines).spacing(8).padding(8))
-            .height(Length::Fill)
-            .width(Length::Fill)
-            .into(),
-    );
-    content.push(
+    left.push(
         container(
-            button(text(if state.mic_on { "Stop" } else { "Talk" }).size(22))
-                .padding([16, 52])
-                .on_press(Message::ToggleMic),
+            text(small_status)
+                .size(13)
+                .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
         )
         .center_x(Length::Fill)
         .into(),
     );
-
-    if state.show_settings {
-        let profile_labels: Vec<String> = state
-            .profiles
-            .iter()
-            .map(|p| {
-                let rtf = p
-                    .rtf_vulkan
-                    .map(|v| format!("{v:.2}"))
-                    .unwrap_or_else(|| "-".to_string());
-                format!("{} (RTF {})", p.id, rtf)
-            })
-            .collect();
-        let voice_labels: Vec<String> = profile
-            .voices
-            .iter()
-            .map(|v| format!("{} — {}", v.id, v.label))
-            .collect();
-        let selected_profile = profile_labels.get(state.profile_idx).cloned();
-        let selected_voice = profile
-            .voices
-            .get(state.voice_idx)
-            .map(|v| format!("{} — {}", v.id, v.label));
-        content.push(
-            column![
-                text("Text-to-speech model").size(14),
-                pick_list(profile_labels, selected_profile, Message::ProfileChosen),
-                text("Voice").size(14),
-                pick_list(voice_labels, selected_voice, Message::VoiceChosen),
-                text("Backend").size(14),
-                pick_list(
-                    vec![backend_label(0), backend_label(1)],
-                    Some(backend_label(state.backend_idx)),
-                    Message::BackendChosen,
-                ),
-                text(format!(
-                    "Speed (RTF, lower is faster): Vulkan {} · CPU {}",
-                    profile
-                        .rtf_vulkan
-                        .map(|v| v.to_string())
-                        .unwrap_or_else(|| "-".to_string()),
-                    profile
-                        .rtf_cpu
-                        .map(|v| v.to_string())
-                        .unwrap_or_else(|| "-".to_string())
-                ))
-                .size(12),
-                button("Download default voices (one-time, ~3.4 GiB)")
-                    .on_press(Message::DownloadModels),
-                text("Downloads LLM + ASR + default voice into the models folder, verified by SHA-256.")
-                    .size(12),
-            ]
-            .spacing(6)
+    left.push(
+        row![wave(state.mic_on), talk_button, wave(state.mic_on)]
+            .spacing(16)
+            .align_y(iced::Alignment::Center)
+            .into(),
+    );
+    if !state.download_status.is_empty() {
+        left.push(
+            container(
+                text(state.download_status.clone())
+                    .size(12)
+                    .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+            )
+            .center_x(Length::Fill)
             .into(),
         );
     }
+    left.push(transcript_panel.into());
+    let left_col = column(left).spacing(10).width(Length::Fill).height(Length::Fill);
 
-    column(content).spacing(10).padding(16).width(Length::Fill).into()
+    // ---------- settings sidebar ----------
+    let heading = |title: &'static str| text(title).size(16);
+    let label = |title: &'static str| {
+        text(title)
+            .size(13)
+            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
+    };
+    let profile_labels: Vec<String> = state
+        .profiles
+        .iter()
+        .map(|p| {
+            let rtf = p
+                .rtf_vulkan
+                .map(|v| format!("{v:.2}"))
+                .unwrap_or_else(|| "-".to_string());
+            format!("{} (RTF {})", p.id, rtf)
+        })
+        .collect();
+    let voice_labels: Vec<String> = profile
+        .voices
+        .iter()
+        .map(|v| format!("{} — {}", v.id, v.label))
+        .collect();
+    let selected_profile = profile_labels.get(state.profile_idx).cloned();
+    let selected_voice = profile
+        .voices
+        .get(state.voice_idx)
+        .map(|v| format!("{} — {}", v.id, v.label));
+
+    let mut side: Vec<Element<'_, Message>> = Vec::new();
+    side.push(text("Settings").size(18).into());
+    side.push(heading("AI Model").into());
+    side.push(
+        labeled_row(
+            "LLM Model",
+            text("Gemma 4 E2B (Q4_K_M)").size(13).into(),
+        )
+        .into(),
+    );
+    side.push(
+        labeled_row(
+            "TTS Model",
+            pick_list(profile_labels, selected_profile, Message::ProfileChosen).into(),
+        )
+        .into(),
+    );
+    side.push(heading("Voice").into());
+    side.push(
+        labeled_row(
+            "Voice",
+            pick_list(voice_labels, selected_voice, Message::VoiceChosen).into(),
+        )
+        .into(),
+    );
+    side.push(
+        row![
+            label("Volume"),
+            slider(0.0f32..=100.0f32, state.volume as f32, Message::VolumeChanged).step(1.0f32),
+            text(format!("{}%", state.volume)).size(13),
+        ]
+        .spacing(8)
+        .align_y(iced::Alignment::Center)
+        .into(),
+    );
+    side.push(heading("Performance").into());
+    side.push(
+        labeled_row(
+            "Backend",
+            pick_list(
+                vec![backend_label(0), backend_label(1)],
+                Some(backend_label(state.backend_idx)),
+                Message::BackendChosen,
+            )
+            .into(),
+        )
+        .into(),
+    );
+    side.push(
+        text(format!(
+            "Speed (RTF, lower is faster): Vulkan {} · CPU {}",
+            profile
+                .rtf_vulkan
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "-".to_string()),
+            profile
+                .rtf_cpu
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "-".to_string())
+        ))
+        .size(12)
+        .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
+        .into(),
+    );
+    side.push(
+        text("RTF: time to generate 1s of audio. 0.06 means 1s of speech takes ~0.06s to generate.")
+            .size(11)
+            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
+            .into(),
+    );
+    side.push(heading("Audio").into());
+    side.push(
+        labeled_row("Input Device", text("Default Microphone").size(13).into()).into(),
+    );
+    side.push(
+        labeled_row("Output Device", text("Default Speakers").size(13).into()).into(),
+    );
+    side.push(heading("Downloads").into());
+    side.push(
+        button("Download default voices (one-time, ~3.4 GiB)")
+            .on_press(Message::DownloadModels)
+            .width(Length::Fill)
+            .into(),
+    );
+    side.push(
+        text("Downloads LLM + ASR + default voice into the models folder, verified by SHA-256.")
+            .size(12)
+            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
+            .into(),
+    );
+
+    let sidebar = container(scrollable(column(side).spacing(10).padding(14)).height(Length::Fill))
+        .style(|_| surface_style())
+        .width(340)
+        .height(Length::Fill);
+
+    // ---------- bottom bar ----------
+    let bottom_text = match &state.status {
+        Status::Error(_) => "Model initialization failed",
+        Status::Loading => "Loading model…",
+        Status::Listening => "Microphone active",
+        Status::Idle => {
+            if state.playing.load(Ordering::SeqCst) {
+                "AI speaking"
+            } else if state.engine_built {
+                "Ready"
+            } else {
+                "Ready — tap Talk to load models"
+            }
+        }
+    };
+    let bottom_bar = row![
+        text("●").size(12).color(dot),
+        text(bottom_text).size(13),
+        Space::new().width(Length::Fill),
+        button(if state.show_settings {
+            "Hide Settings"
+        } else {
+            "Show Settings"
+        })
+        .on_press(Message::ToggleSettings),
+    ]
+    .spacing(8)
+    .align_y(iced::Alignment::Center)
+    .padding(8);
+
+    // ---------- assemble ----------
+    let main_row = if state.show_settings {
+        row![left_col, sidebar].spacing(12)
+    } else {
+        row![left_col].spacing(12)
+    };
+
+    column![top_bar, main_row, bottom_bar]
+        .spacing(10)
+        .padding(12)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
 }
 
 static MODELS_ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -759,13 +1043,28 @@ pub fn models_root() -> PathBuf {
 
 pub fn run(models_root: PathBuf) -> Result<(), String> {
     let _ = MODELS_ROOT.set(models_root);
+    #[cfg(feature = "mic")]
+    crate::audio::set_playback_volume(80);
     iced::application(
         || (AppState::default(), Task::none()),
         update,
         view,
     )
+    .theme(|_: &AppState| {
+        Theme::custom(
+            "speaking-partner",
+            iced::theme::Palette {
+                background: sp_color(16, 17, 27),
+                text: sp_color(241, 240, 250),
+                primary: sp_color(SP_PURPLE.0, SP_PURPLE.1, SP_PURPLE.2),
+                success: sp_color(SP_GREEN.0, SP_GREEN.1, SP_GREEN.2),
+                warning: sp_color(240, 180, 80),
+                danger: sp_color(SP_RED.0, SP_RED.1, SP_RED.2),
+            },
+        )
+    })
     .subscription(subscription)
-    .window_size((680.0, 780.0))
+    .window_size((1220.0, 800.0))
     .run()
     .map_err(|e| format!("iced run failed: {e}"))
 }
