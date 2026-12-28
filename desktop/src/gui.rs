@@ -360,6 +360,10 @@ pub struct AppState {
     last_save: std::time::Instant,
     /// Typed-message composer contents.
     draft: String,
+    /// Voice page forced on (mic tap): the big orb stays even
+    /// though a conversation exists. Sending text clears it,
+    /// dropping back to the compact messenger layout.
+    force_voice: bool,
     /// Open save-audio prompt, if any.
     save_prompt: Option<SavePrompt>,
     /// Last known window width; the settings sidebar
@@ -498,6 +502,7 @@ impl Default for AppState {
             settings_dirty: false,
             last_save: std::time::Instant::now(),
             draft: String::new(),
+            force_voice: false,
             save_prompt: None,
             win_w: 1220.0,
             sidebar_anim: 1.0,
@@ -1029,9 +1034,11 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
         Message::ToggleMic => {
             if state.mic_on {
                 state.mic_on = false;
+                state.force_voice = false;
                 state.mic_flag.store(false, Ordering::SeqCst);
                 state.status = Status::Idle;
             } else {
+                state.force_voice = true;
                 state.mic_flag = Arc::new(AtomicBool::new(true));
                 state.mic_on = true;
                 if state.engine_built && !state.engine_dirty {
@@ -1279,6 +1286,7 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             let text = state.draft.trim().to_string();
             if !text.is_empty() {
                 state.draft.clear();
+                state.force_voice = false;
                 state.pending_turn = true;
                 state.send(WorkerCmd::TextTurn(
                     text,
@@ -2075,6 +2083,8 @@ fn view(state: &AppState) -> Element<'_, Message> {
         match &state.transcript[idx] {
             Line::User(t, time) => {
                 lines.push(
+                    row![
+                        Space::new().width(Length::Fill),
                     container(
                         row![
                             avatar("Y", SP_BLUE),
@@ -2094,7 +2104,9 @@ fn view(state: &AppState) -> Element<'_, Message> {
                     )
                     .padding(12)
                     .style(user_card_style)
-                    .width(Length::Fill)
+                    .width(Length::FillPortion(4)),
+                    ]
+                    .spacing(8)
                     .into(),
                 );
                 idx += 1;
@@ -2146,6 +2158,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
                         idx += 1;
                     }
                     lines.push(
+                        row![
                         container(
                             row![
                                 avatar("AI", SP_PURPLE),
@@ -2155,13 +2168,17 @@ fn view(state: &AppState) -> Element<'_, Message> {
                         )
                         .padding(12)
                         .style(ai_card_style)
-                        .width(Length::Fill)
+                        .width(Length::FillPortion(4)),
+                        Space::new().width(Length::Fill),
+                        ]
+                        .spacing(8)
                         .into(),
                     );
                 }
             }
             Line::Partner(t, time) => {
                 lines.push(
+                    row![
                     container(
                         row![
                             avatar("AI", SP_PURPLE),
@@ -2181,7 +2198,10 @@ fn view(state: &AppState) -> Element<'_, Message> {
                     )
                     .padding(12)
                     .style(ai_card_style)
-                    .width(Length::Fill)
+                    .width(Length::FillPortion(4)),
+                    Space::new().width(Length::Fill),
+                    ]
+                    .spacing(8)
                     .into(),
                 );
                 idx += 1;
@@ -2219,10 +2239,10 @@ fn view(state: &AppState) -> Element<'_, Message> {
     // ---------- left column ----------
     let talk_button = button(
         text(if state.mic_on { "Stop" } else { "Talk" })
-            .size(20)
+            .size(19)
             .color(Color::WHITE),
     )
-    .padding([12, 44])
+    .padding([10, 36])
     .style(crate::theme::primary_button_style)
     .on_press(Message::ToggleMic);
 
@@ -2235,11 +2255,77 @@ fn view(state: &AppState) -> Element<'_, Message> {
         .height(48)
     };
 
+    let has_conversation = state
+        .transcript
+        .iter()
+        .any(|l| matches!(l, Line::User(..) | Line::Partner(..)));
+    let messenger = has_conversation && !state.force_voice;
+
+    let typing_row_voice: Element<'_, Message> = row![
+        text_input("Type a message…", &state.draft)
+            .on_input(Message::DraftChanged)
+            .on_submit(Message::SendText)
+            .padding([10, 14])
+            .width(Length::Fill),
+        button(text("Send").size(14).color(Color::WHITE))
+            .style(crate::theme::primary_button_style)
+            .padding([10, 20])
+            .on_press(Message::SendText),
+    ]
+    .spacing(8)
+    .into();
+
+    let state_mic_on = state.mic_on;
+    let typing_row_messenger: Element<'_, Message> = row![
+        Canvas::new(OrbProgram { mode, level, tick: state.tick })
+            .width(44)
+            .height(44),
+        text_input("Type a message…", &state.draft)
+            .on_input(Message::DraftChanged)
+            .on_submit(Message::SendText)
+            .padding([10, 14])
+            .width(Length::Fill),
+        button(text("Send").size(14).color(Color::WHITE))
+            .style(crate::theme::primary_button_style)
+            .padding([10, 20])
+            .on_press(Message::SendText),
+        button(
+            text("\u{e326}".to_string())
+                .size(18)
+                .font(iced::Font {
+                    family: iced::font::Family::Name("Phosphor"),
+                    ..iced::Font::default()
+                })
+                .color(Color::WHITE),
+        )
+        .style(move |theme: &Theme, status: iced::widget::button::Status| {
+            if state_mic_on {
+                iced::widget::button::Style {
+                    background: Some(iced::Background::Color(sp_color(
+                        SP_RED.0, SP_RED.1, SP_RED.2,
+                    ))),
+                    text_color: Color::WHITE,
+                    border: iced::Border::default().rounded(12),
+                    shadow: iced::Shadow::default(),
+                    snap: true,
+                }
+            } else {
+                crate::theme::primary_button_style(theme, status)
+            }
+        })
+        .padding([10, 14])
+        .on_press(Message::ToggleMic),
+    ]
+    .spacing(8)
+    .align_y(iced::Alignment::Center)
+    .into();
+
     let mut left: Vec<Element<'_, Message>> = Vec::new();
+    if !messenger {
     left.push(
         Canvas::new(OrbProgram { mode, level, tick: state.tick })
             .width(Length::Fill)
-            .height(if state.win_w < 850.0 { 230 } else { 270 })
+            .height(if state.win_w < 850.0 { 200 } else { 240 })
             .into(),
     );
     let _ = &big_status;
@@ -2262,21 +2348,8 @@ fn view(state: &AppState) -> Element<'_, Message> {
             .align_y(iced::Alignment::Center)
             .into(),
     );
-    left.push(
-        row![
-            text_input("Type a message…", &state.draft)
-                .on_input(Message::DraftChanged)
-                .on_submit(Message::SendText)
-                .padding([12, 16])
-                .width(Length::Fill),
-            button(text("Send").size(15).color(Color::WHITE))
-                .style(crate::theme::primary_button_style)
-                .padding([12, 22])
-                .on_press(Message::SendText),
-        ]
-        .spacing(8)
-        .into(),
-    );
+        left.push(typing_row_voice);
+    }
     if let Some(prompt) = &state.save_prompt {
         let folders = save_folders();
         let folder_path = folders
@@ -2421,6 +2494,10 @@ fn view(state: &AppState) -> Element<'_, Message> {
         .into(),
     );
     left.push(transcript_panel.into());
+    if messenger {
+        left.push(typing_row_messenger);
+    }
+
     let left_col = column(left).spacing(SP_SM).width(Length::Fill).height(Length::Fill);
 
     // ---------- settings sidebar ----------
@@ -2454,12 +2531,12 @@ fn view(state: &AppState) -> Element<'_, Message> {
     ]
     .spacing(8)
     .align_y(iced::Alignment::Center)
-    .padding([4, 16]);
+    .padding([3, 16]);
 
     // ---------- assemble ----------
     let anim = state.sidebar_anim.clamp(0.0, 1.0);
     let eased = anim * anim * (3.0 - 2.0 * anim);
-    let side_w = 340.0 * eased;
+    let side_w = 320.0 * eased;
     let main_row = if eased > 0.02 {
         row![left_col, sidebar.width(side_w.round())].spacing(12)
     } else {
@@ -2517,7 +2594,7 @@ pub fn run(models_root: PathBuf) -> Result<(), String> {
             application_id: "speaking-partner".to_string(),
             ..Default::default()
         },
-        size: iced::Size::new(1220.0, 800.0),
+        size: iced::Size::new(1180.0, 760.0),
         min_size: Some(iced::Size::new(900.0, 620.0)),
         ..iced::window::Settings::default()
     })
