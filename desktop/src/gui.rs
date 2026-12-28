@@ -336,6 +336,7 @@ impl Default for AppState {
             .llm_model
             .as_deref()
             .and_then(|f| llm_files.iter().position(|x| x == f))
+            .or_else(|| llm_files.iter().position(|x| x == LLM_CATALOG[0]))
             .unwrap_or(0);
         #[cfg(feature = "mic")]
         {
@@ -1417,7 +1418,7 @@ impl Program<Message> for OrbProgram {
             frame.fill(&Path::circle(c, r * 0.62), mix(purple, blue, f, 0.5));
         }
         // Bright core.
-        frame.fill(&Path::circle(center, r * 0.30), mix(rgb, (1.0, 1.0, 1.0), 0.35, 0.8));
+        frame.fill(&Path::circle(center, r * 0.26), mix(rgb, (1.0, 1.0, 1.0), 0.22, 0.65));
         // Thin outer rings; they breathe outward with voice level.
         let ring_grow = if self.mode == OrbMode::Listening {
             1.0 + self.level * 0.12
@@ -1552,7 +1553,8 @@ fn scan_llms(root: &std::path::Path) -> Vec<String> {
     if found.is_empty() {
         found.push(LLM_CATALOG[0].to_string());
     }
-    found.sort();
+    // Keep catalog order (Gemma E2B first = default); only the
+    // disk extras appended after the catalog are sorted.
     found
 }
 
