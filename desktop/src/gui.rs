@@ -360,6 +360,10 @@ pub struct AppState {
     last_save: std::time::Instant,
     /// Typed-message composer contents.
     draft: String,
+    /// A typed user line was echoed into the transcript before
+    /// the worker confirms it; swallow the duplicate
+    /// FinalTranscript when it arrives.
+    echo_pending: bool,
     /// Voice page forced on (mic tap): the big orb stays even
     /// though a conversation exists. Sending text clears it,
     /// dropping back to the compact messenger layout.
@@ -502,6 +506,7 @@ impl Default for AppState {
             settings_dirty: false,
             last_save: std::time::Instant::now(),
             draft: String::new(),
+            echo_pending: false,
             force_voice: false,
             save_prompt: None,
             win_w: 1220.0,
@@ -562,7 +567,11 @@ impl AppState {
         for event in events {
             match event {
                 SessionEvent::FinalTranscript { text } => {
-                    self.transcript.push(Line::User(text, now_label()));
+                    if self.echo_pending {
+                        self.echo_pending = false;
+                    } else {
+                        self.transcript.push(Line::User(text, now_label()));
+                    }
                 }
                 SessionEvent::SentenceSpoken { text } => {
                     self.transcript.push(Line::Partner(text, now_label()));
@@ -585,6 +594,7 @@ impl AppState {
                     self.transcript.push(Line::Note(message));
                 }
                 SessionEvent::Error { message, .. } => {
+                    self.echo_pending = false;
                     // visible, not overwritten below by the idle swap
                     self.status = Status::Error(message.clone());
                     self.transcript.push(Line::Note(format!("Error: {message}")));
@@ -639,6 +649,9 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                         let _ = event_tx.send(UiEvent::Ready);
                     }
                     Err(e) => {
+                        manager = None;
+                        captured = None;
+                        current_interrupt = None;
                         let _ = event_tx.send(UiEvent::BuildError(e));
                     }
                 }
@@ -844,6 +857,7 @@ enum Message {
     OutputChosen(String),
     PreviewVoice,
     ReplayText(String),
+    CopyText(String),
     DraftChanged(String),
     SendText,
     SaveAudio,
@@ -986,6 +1000,7 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                     UiEvent::Events(events) => state.apply_events(events),
                     UiEvent::BuildError(e) => {
                         state.engine_built = false;
+                        state.echo_pending = false;
                         state.status = Status::Error(e);
                         state.pending_turn = false;
                     }
@@ -1072,8 +1087,10 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                 state.engine_dirty = true;
                 if state.mic_on {
                     state.status = Status::Loading;
-                    state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
                 }
+                // Stop the old engines and start the new profile
+                // right away (queued behind any running turn).
+                state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
             }
             Task::none()
         }
@@ -1136,8 +1153,8 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                 state.engine_dirty = true;
                 if state.mic_on {
                     state.status = Status::Loading;
-                    state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
                 }
+                state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
             }
             Task::none()
         }
@@ -1152,8 +1169,8 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                 state.engine_dirty = true;
                 if state.mic_on {
                     state.status = Status::Loading;
-                    state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
                 }
+                state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
             }
             Task::none()
         }
@@ -1269,6 +1286,7 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             }
             Task::none()
         }
+        Message::CopyText(text) => iced::clipboard::write(text),
         Message::ReplayText(text) => {
             state.send(WorkerCmd::PreviewText(
                 text,
@@ -1287,6 +1305,9 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             if !text.is_empty() {
                 state.draft.clear();
                 state.force_voice = false;
+                state.echo_pending = true;
+                state.transcript.push(Line::User(text.clone(), now_label()));
+                state.cap_transcript();
                 state.pending_turn = true;
                 state.send(WorkerCmd::TextTurn(
                     text,
@@ -2094,6 +2115,11 @@ fn view(state: &AppState) -> Element<'_, Message> {
                                     text(time.clone())
                                         .size(12)
                                         .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                                    Space::new().width(Length::Fill),
+                                    button(settings::phosphor_icon('\u{e1ca}', 13.0, sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)))
+                                    .style(app_button_style)
+                                    .padding([4, 7])
+                                    .on_press(Message::CopyText(t.clone())),
                                 ]
                                 .spacing(8),
                                 text(t).size(15),
@@ -2118,15 +2144,30 @@ fn view(state: &AppState) -> Element<'_, Message> {
                             text(atime.clone())
                                 .size(12)
                                 .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                            Space::new().width(Length::Fill),
+                            button(settings::phosphor_icon('\u{e1ca}', 13.0, sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)))
+                                    .style(app_button_style)
+                                    .padding([4, 7])
+                                    .on_press(Message::CopyText(at.clone())),
                         ]
                         .spacing(8)
                         .into(),
                         text(at).size(15).into(),
                         row![
-                            button(text("Replay").size(12))
-                                .style(app_button_style)
-                                .padding([6, 12])
-                                .on_press(Message::ReplayText(at.clone())),
+                            button(
+                                row![
+                                    settings::phosphor_icon(
+                                        '\u{e44a}',
+                                        14.0,
+                                        sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2),
+                                    ),
+                                    text("Replay").size(12),
+                                ]
+                                .spacing(6),
+                            )
+                            .style(app_button_style)
+                            .padding([6, 12])
+                            .on_press(Message::ReplayText(at.clone())),
                             button(
                                 row![
                                     text("\u{e20c}".to_string())
@@ -2188,9 +2229,45 @@ fn view(state: &AppState) -> Element<'_, Message> {
                                     text(time.clone())
                                         .size(12)
                                         .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)),
+                                    Space::new().width(Length::Fill),
+                                    button(settings::phosphor_icon('\u{e1ca}', 13.0, sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)))
+                                    .style(app_button_style)
+                                    .padding([4, 7])
+                                    .on_press(Message::CopyText(t.clone())),
                                 ]
                                 .spacing(8),
                                 text(t).size(15),
+                                row![
+                                    button(
+                                        row![
+                                            settings::phosphor_icon(
+                                                '\u{e44a}',
+                                                14.0,
+                                                sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2),
+                                            ),
+                                            text("Replay").size(12),
+                                        ]
+                                        .spacing(6),
+                                    )
+                                    .style(app_button_style)
+                                    .padding([6, 12])
+                                    .on_press(Message::ReplayText(t.clone())),
+                                    button(
+                                        row![
+                                            settings::phosphor_icon(
+                                                '\u{e20c}',
+                                                13.0,
+                                                sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2),
+                                            ),
+                                            text("Save").size(12),
+                                        ]
+                                        .spacing(6),
+                                    )
+                                    .style(app_button_style)
+                                    .padding([6, 12])
+                                    .on_press(Message::DownloadPressed(t.clone())),
+                                ]
+                                .spacing(8),
                             ]
                             .spacing(SP_XS),
                         ]

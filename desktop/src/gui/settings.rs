@@ -34,7 +34,7 @@ fn divider() -> Element<'static, Message> {
 }
 
 
-fn phosphor_icon(cp: char, size: f32, color: Color) -> iced::widget::Text<'static, Theme, Renderer> {
+pub(super) fn phosphor_icon(cp: char, size: f32, color: Color) -> iced::widget::Text<'static, Theme, Renderer> {
     text(cp.to_string())
         .size(size)
         .font(iced::Font {
