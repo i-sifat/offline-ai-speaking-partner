@@ -154,7 +154,6 @@ enum UiEvent {
     /// preview): mark built without the "Ready" transcript note.
     EngineReady,
     NoticeLine(String),
-    ReplyPeaks(Vec<f32>),
     MicStopped,
 }
 
@@ -366,10 +365,6 @@ pub struct AppState {
     pending_backend: Option<usize>,
     settings_dirty: bool,
     last_save: std::time::Instant,
-    /// Waveform peaks per AI message, keyed by transcript
-    /// index (remapped when the transcript is capped).
-    reply_peaks: std::collections::HashMap<usize, Vec<f32>>,
-    last_partner_idx: Option<usize>,
     /// Typed-message composer contents.
     draft: String,
     /// A typed user line was echoed into the transcript before
@@ -518,8 +513,6 @@ impl Default for AppState {
             pending_backend: None,
             settings_dirty: false,
             last_save: std::time::Instant::now(),
-            reply_peaks: std::collections::HashMap::new(),
-            last_partner_idx: None,
             draft: String::new(),
             echo_pending: false,
             force_voice: false,
@@ -579,14 +572,6 @@ impl AppState {
         if self.transcript.len() > MAX_LINES {
             let drop_n = self.transcript.len() - MAX_LINES;
             self.transcript.drain(..drop_n);
-            self.reply_peaks = self
-                .reply_peaks
-                .drain()
-                .filter_map(|(k, v)| k.checked_sub(drop_n).map(|nk| (nk, v)))
-                .collect();
-            if let Some(idx) = self.last_partner_idx {
-                self.last_partner_idx = idx.checked_sub(drop_n);
-            }
         }
     }
 
@@ -603,7 +588,6 @@ impl AppState {
                 }
                 SessionEvent::SentenceSpoken { text } => {
                     self.transcript.push(Line::Partner(text, now_label()));
-                    self.last_partner_idx = Some(self.transcript.len() - 1);
                 }
                 SessionEvent::CorrectionSuggested { correction } => {
                     if !self.vocab.iter().any(|w| w == &correction.word) {
@@ -658,24 +642,6 @@ fn drain_capture(
     }
 }
 
-/// 48 peak buckets (max abs per bucket, normalized) for the
-/// per-message waveform strip.
-fn peaks_of(samples: &[f32]) -> Vec<f32> {
-    const BUCKETS: usize = 48;
-    if samples.is_empty() {
-        return Vec::new();
-    }
-    let mut peaks = vec![0.0f32; BUCKETS];
-    for (i, chunk) in samples.chunks(samples.len().div_ceil(BUCKETS)).enumerate() {
-        if i >= BUCKETS {
-            break;
-        }
-        peaks[i] = chunk.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-    }
-    let max = peaks.iter().copied().fold(0.0f32, f32::max).max(1e-6);
-    peaks.iter().map(|v| v / max).collect()
-}
-
 fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiEvent>) {
     let mut manager: Option<ConversationManager> = None;
     let mut current_interrupt: Option<Arc<AtomicBool>> = None;
@@ -724,14 +690,10 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                     }
                     let (audio, sr) = drain_capture(&captured);
                     if !audio.is_empty() {
-                        last_reply_sr = sr;
-                        let peaks = peaks_of(&audio);
                         last_reply_audio = audio;
-                        let _ = event_tx.send(UiEvent::Events(events));
-                        let _ = event_tx.send(UiEvent::ReplyPeaks(peaks));
-                    } else {
-                        let _ = event_tx.send(UiEvent::Events(events));
+                        last_reply_sr = sr;
                     }
+                    let _ = event_tx.send(UiEvent::Events(events));
                 }
             }
             Ok(WorkerCmd::Download(root, set)) => {
@@ -805,14 +767,10 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                     });
                     let (audio, sr) = drain_capture(&captured);
                     if !audio.is_empty() {
-                        last_reply_sr = sr;
-                        let peaks = peaks_of(&audio);
                         last_reply_audio = audio;
-                        let _ = event_tx.send(UiEvent::Events(events));
-                        let _ = event_tx.send(UiEvent::ReplyPeaks(peaks));
-                    } else {
-                        let _ = event_tx.send(UiEvent::Events(events));
+                        last_reply_sr = sr;
                     }
+                    let _ = event_tx.send(UiEvent::Events(events));
                 }
             }
             Ok(WorkerCmd::SaveLastAudioTo(path)) => {
@@ -1063,11 +1021,6 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                         state.transcript.push(Line::Note(
                             "Ready. Tap Talk and speak naturally.".to_string(),
                         ));
-                    }
-                    UiEvent::ReplyPeaks(peaks) => {
-                        if let Some(idx) = state.last_partner_idx {
-                            state.reply_peaks.insert(idx, peaks);
-                        }
                     }
                     UiEvent::Events(events) => {
                         state.apply_events(events);
@@ -1695,50 +1648,6 @@ enum OrbMode {
     Error,
 }
 
-/// Static waveform strip inside an AI message card, drawn
-/// from the captured reply's peaks (purple to blue, left to
-/// right like the orb gradient).
-struct MessageWaveProgram {
-    peaks: Vec<f32>,
-}
-
-impl Program<Message> for MessageWaveProgram {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &Self::State,
-        _renderer: &Renderer,
-        _theme: &Theme,
-        bounds: Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<Geometry> {
-        let mut frame = Frame::new(_renderer, bounds.size());
-        let mid = bounds.height / 2.0;
-        let n = self.peaks.len().max(1) as f32;
-        let slot = bounds.width / n;
-        for (i, peak) in self.peaks.iter().enumerate() {
-            let f = i as f32 / n;
-            let col = Color {
-                r: 0.475 + (0.224 - 0.475) * f,
-                g: 0.341 + (0.545 - 0.341) * f,
-                b: 0.961 + (1.0 - 0.961) * f,
-                a: 0.9,
-            };
-            let h = (peak * bounds.height * 0.46).max(1.5);
-            let x = i as f32 * slot;
-            frame.fill(
-                &Path::rectangle(
-                    iced::Point::new(x + slot * 0.25, mid - h),
-                    iced::Size::new((slot * 0.5).max(1.5), h * 2.0),
-                ),
-                col,
-            );
-        }
-        vec![frame.into_geometry()]
-    }
-}
-
 struct WaveProgram {
     levels: Vec<f32>,
     active: bool,
@@ -2296,7 +2205,6 @@ fn view(state: &AppState) -> Element<'_, Message> {
                 idx += 1;
                 // The AI card right below its user turn.
                 if let Some(Line::Partner(at, atime)) = state.transcript.get(idx) {
-                    let partner_idx = idx;
                     let mut ai_col = vec![
                         row![
                             text("AI").size(12).font(semibold()).color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)),
@@ -2362,20 +2270,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
                         container(
                             row![
                                 avatar("AI", SP_PURPLE),
-                                column({
-                                    let mut col = ai_col;
-                                    if let Some(peaks) = state.reply_peaks.get(&partner_idx) {
-                                        col.push(
-                                            Canvas::new(MessageWaveProgram {
-                                                peaks: peaks.clone(),
-                                            })
-                                            .width(Length::Fill)
-                                            .height(34)
-                                            .into(),
-                                        );
-                                    }
-                                    col
-                                })
+                                column(ai_col)
                                 .spacing(SP_XS),
                             ]
                             .spacing(12),
@@ -2391,19 +2286,6 @@ fn view(state: &AppState) -> Element<'_, Message> {
                 }
             }
             Line::Partner(t, time) => {
-                let peaks_el: Element<'_, Message> =
-                    match state.reply_peaks.get(&idx) {
-                        Some(peaks) => Canvas::new(MessageWaveProgram {
-                            peaks: peaks.clone(),
-                        })
-                        .width(Length::Fill)
-                        .height(34)
-                        .into(),
-                        None => Canvas::new(MessageWaveProgram { peaks: Vec::new() })
-                            .width(Length::Fill)
-                            .height(0)
-                            .into(),
-                    };
                 lines.push(
                     row![
                     container(
@@ -2423,7 +2305,6 @@ fn view(state: &AppState) -> Element<'_, Message> {
                                 ]
                                 .spacing(8),
                                 text(t).size(15),
-                                peaks_el,
                                 row![
                                     button(
                                         row![
