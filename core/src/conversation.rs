@@ -76,6 +76,11 @@ pub struct ConversationManager {
     session_counter: u64,
     session_id: Option<String>,
     history: Vec<CompletedTurn>,
+    /// Optional live mirror of every event emitted during a
+    /// turn. The GUI sets this to stream tokens into the
+    /// transcript as they are generated; the returned Vec
+    /// from process_turn stays the complete record (CLI/tests).
+    event_sink: Option<Box<dyn FnMut(SessionEvent) + Send>>,
 }
 
 impl ConversationManager {
@@ -97,7 +102,21 @@ impl ConversationManager {
             session_counter: 0,
             session_id: None,
             history: Vec::new(),
+            event_sink: None,
         }
+    }
+
+    /// Stream every event of future turns to `sink` as it
+    /// happens (in addition to the returned Vec).
+    pub fn set_event_sink(&mut self, sink: Box<dyn FnMut(SessionEvent) + Send>) {
+        self.event_sink = Some(sink);
+    }
+
+    fn emit(&mut self, events: &mut Vec<SessionEvent>, ev: SessionEvent) {
+        if let Some(sink) = self.event_sink.as_mut() {
+            sink(ev.clone());
+        }
+        events.push(ev);
     }
 
     pub fn with_store(mut self, store: Box<dyn SessionStore>) -> Self {
@@ -185,7 +204,7 @@ impl ConversationManager {
         let mut events = Vec::new();
 
         if self.state != SessionState::Listening {
-            events.push(SessionEvent::Error {
+            self.emit(&mut events, SessionEvent::Error {
                 code: "wrong_state".to_string(),
                 message: format!(
                     "process_turn requires Listening state, current state is {:?}",
@@ -196,7 +215,7 @@ impl ConversationManager {
         }
 
         if audio.is_empty() || audio.iter().all(|s| *s == 0.0) {
-            events.push(SessionEvent::Error {
+            self.emit(&mut events, SessionEvent::Error {
                 code: "empty_turn".to_string(),
                 message: "No speech detected in this turn.".to_string(),
             });
@@ -207,7 +226,7 @@ impl ConversationManager {
         let transcript = match self.asr.transcribe(audio) {
             Ok(text) => text,
             Err(e) => {
-                events.push(SessionEvent::Error {
+                self.emit(&mut events, SessionEvent::Error {
                     code: "asr_failed".to_string(),
                     message: e.message,
                 });
@@ -215,13 +234,13 @@ impl ConversationManager {
             }
         };
         if transcript.trim().is_empty() {
-            events.push(SessionEvent::Error {
+            self.emit(&mut events, SessionEvent::Error {
                 code: "empty_turn".to_string(),
                 message: "I didn't catch that. Could you say it again?".to_string(),
             });
             return events;
         }
-        events.push(SessionEvent::FinalTranscript {
+        self.emit(&mut events, SessionEvent::FinalTranscript {
             text: transcript.clone(),
         });
 
@@ -234,14 +253,14 @@ impl ConversationManager {
             .score(audio, &transcript, self.config.accent)
         {
             Ok(result) => {
-                events.push(SessionEvent::TurnScored {
+                self.emit(&mut events, SessionEvent::TurnScored {
                     result: result.clone(),
                     prosody: prosody.clone(),
                 });
                 scored = Some(result);
             }
             Err(e) => {
-                events.push(SessionEvent::Notice {
+                self.emit(&mut events, SessionEvent::Notice {
                     message: format!("Pronunciation check unavailable this turn: {}", e.message),
                 });
             }
@@ -261,7 +280,7 @@ impl ConversationManager {
     ) -> Vec<SessionEvent> {
         let mut events = Vec::new();
         if self.state != SessionState::Listening {
-            events.push(SessionEvent::Error {
+            self.emit(&mut events, SessionEvent::Error {
                 code: "wrong_state".to_string(),
                 message: format!(
                     "process_text_turn requires Listening state, current state is {:?}",
@@ -272,13 +291,13 @@ impl ConversationManager {
         }
         let text = text.trim();
         if text.is_empty() {
-            events.push(SessionEvent::Error {
+            self.emit(&mut events, SessionEvent::Error {
                 code: "empty_turn".to_string(),
                 message: "Type a message first.".to_string(),
             });
             return events;
         }
-        events.push(SessionEvent::FinalTranscript {
+        self.emit(&mut events, SessionEvent::FinalTranscript {
             text: text.to_string(),
         });
         self.continue_turn(text.to_string(), None, should_interrupt, &mut events);
@@ -292,23 +311,30 @@ impl ConversationManager {
         transcript: String,
         scored: Option<PronunciationResult>,
         should_interrupt: &dyn Fn() -> bool,
-        events: &mut Vec<SessionEvent>,
+        mut events: &mut Vec<SessionEvent>,
     ) {
         // 3) LLM reply (streaming deltas become events).
         self.state = SessionState::Thinking;
         let messages = self.build_messages(&transcript);
         let mut reply = String::new();
+        let mut token_count = 0usize;
+        let gen_started = std::time::Instant::now();
         {
             let mut on_token = |chunk: &str| {
+                token_count += 1;
                 reply = chunk.to_string();
-                events.push(SessionEvent::ReplyDelta {
+                let ev = SessionEvent::ReplyDelta {
                     text_so_far: chunk.to_string(),
-                });
+                };
+                if let Some(sink) = self.event_sink.as_mut() {
+                    sink(ev.clone());
+                }
+                events.push(ev);
             };
             match self.llm.generate(&messages, &mut on_token) {
                 Ok(full) => reply = full,
                 Err(e) => {
-                    events.push(SessionEvent::Error {
+                    self.emit(&mut events, SessionEvent::Error {
                         code: "llm_failed".to_string(),
                         message: e.message,
                     });
@@ -317,6 +343,13 @@ impl ConversationManager {
                 }
             }
         }
+        self.emit(
+            &mut events,
+            SessionEvent::TurnStats {
+                tokens: token_count,
+                gen_secs: gen_started.elapsed().as_secs_f64(),
+            },
+        );
 
         // 4) Speak the reply sentence by sentence (barge-in aware).
         self.state = SessionState::Speaking;
@@ -331,12 +364,12 @@ impl ConversationManager {
             match self.tts.synthesize(sentence, &self.config.tts_voice) {
                 Ok(_samples) => {
                     spoken_count += 1;
-                    events.push(SessionEvent::SentenceSpoken {
+                    self.emit(&mut events, SessionEvent::SentenceSpoken {
                         text: sentence.clone(),
                     });
                 }
                 Err(e) => {
-                    events.push(SessionEvent::Error {
+                    self.emit(&mut events, SessionEvent::Error {
                         code: "tts_failed".to_string(),
                         message: e.message,
                     });
@@ -345,7 +378,7 @@ impl ConversationManager {
             }
         }
         if interrupted {
-            events.push(SessionEvent::Interrupted {
+            self.emit(&mut events, SessionEvent::Interrupted {
                 spoken_sentences: spoken_count,
             });
         }
@@ -353,7 +386,7 @@ impl ConversationManager {
         // 5) Corrections after the reply (never interrupt the user).
         if let Some(result) = &scored {
             for correction in select_corrections(result, self.config.correction_policy) {
-                events.push(SessionEvent::CorrectionSuggested { correction });
+                self.emit(&mut events, SessionEvent::CorrectionSuggested { correction });
             }
         }
 
@@ -371,7 +404,7 @@ impl ConversationManager {
                 };
                 if let Some(store) = &self.store {
                     if let Err(e) = store.save_turn(&record) {
-                        events.push(SessionEvent::Notice {
+                        self.emit(&mut events, SessionEvent::Notice {
                             message: format!("Could not save this turn: {e}"),
                         });
                     }
@@ -539,6 +572,10 @@ mod tests {
         assert!(events
             .iter()
             .any(|e| matches!(e, SessionEvent::SentenceSpoken { .. })));
+        assert!(events.iter().any(|e| matches!(
+            e,
+            SessionEvent::TurnStats { tokens, .. } if *tokens > 0
+        )));
         assert_eq!(mgr.state(), SessionState::Listening);
         assert_eq!(mgr.turn_count(), 1);
     }

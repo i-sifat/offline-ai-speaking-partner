@@ -33,6 +33,10 @@ pub enum SessionEvent {
         /// which keeps shell rendering trivial.
         text_so_far: String,
     },
+    /// Generation stats for the finished reply: tokens
+    /// generated and seconds spent generating (TTS excluded).
+    /// Shells show this as a muted footer under the reply.
+    TurnStats { tokens: usize, gen_secs: f64 },
     /// One synthesized sentence is ready to play / has played.
     SentenceSpoken {
         text: String,

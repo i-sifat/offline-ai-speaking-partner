@@ -150,6 +150,9 @@ enum UiEvent {
     DownloadDone(String),
     DownloadError(String),
     PreviewDone(Result<(), String>),
+    /// One session event streamed live from the worker while
+    /// a turn is generating (token deltas arrive one by one).
+    LiveEvent(SessionEvent),
     /// Engines were built outside the Talk flow (typed turn or
     /// preview): mark built without the "Ready" transcript note.
     EngineReady,
@@ -365,6 +368,13 @@ pub struct AppState {
     pending_backend: Option<usize>,
     settings_dirty: bool,
     last_save: std::time::Instant,
+    /// Formatted generation stats per AI line (transcript
+    /// index), shown as a muted footer on the card.
+    turn_stats: std::collections::HashMap<usize, String>,
+    pending_stats: Option<(usize, f64)>,
+    /// Transcript index of the AI line currently streaming
+    /// (created by the first ReplyDelta, filled in place).
+    ai_line_idx: Option<usize>,
     /// Typed-message composer contents.
     draft: String,
     /// A typed user line was echoed into the transcript before
@@ -513,6 +523,9 @@ impl Default for AppState {
             pending_backend: None,
             settings_dirty: false,
             last_save: std::time::Instant::now(),
+            turn_stats: std::collections::HashMap::new(),
+            pending_stats: None,
+            ai_line_idx: None,
             draft: String::new(),
             echo_pending: false,
             force_voice: false,
@@ -572,6 +585,31 @@ impl AppState {
         if self.transcript.len() > MAX_LINES {
             let drop_n = self.transcript.len() - MAX_LINES;
             self.transcript.drain(..drop_n);
+            self.turn_stats = self
+                .turn_stats
+                .drain()
+                .filter_map(|(k, v)| k.checked_sub(drop_n).map(|nk| (nk, v)))
+                .collect();
+            if let Some(idx) = self.ai_line_idx {
+                self.ai_line_idx = idx.checked_sub(drop_n);
+            }
+        }
+    }
+
+    /// Live token delta: grow (or create) the current turn's
+    /// single AI line in place, ChatGPT-style.
+    fn stream_delta(&mut self, text_so_far: String) {
+        self.pending_turn = true;
+        match self.ai_line_idx {
+            Some(i) if matches!(self.transcript.get(i), Some(Line::Partner(..))) => {
+                if let Some(Line::Partner(t, _)) = self.transcript.get_mut(i) {
+                    *t = text_so_far;
+                }
+            }
+            _ => {
+                self.transcript.push(Line::Partner(text_so_far, now_label()));
+                self.ai_line_idx = Some(self.transcript.len() - 1);
+            }
         }
     }
 
@@ -579,7 +617,15 @@ impl AppState {
         let mut saw_error = false;
         for event in events {
             match event {
+                SessionEvent::ReplyDelta { text_so_far } => {
+                    self.stream_delta(text_so_far);
+                }
+                SessionEvent::TurnStats { tokens, gen_secs } => {
+                    self.pending_stats = Some((tokens, gen_secs));
+                }
                 SessionEvent::FinalTranscript { text } => {
+                    self.ai_line_idx = None;
+                    self.pending_stats = None;
                     if self.echo_pending {
                         self.echo_pending = false;
                     } else {
@@ -587,7 +633,25 @@ impl AppState {
                     }
                 }
                 SessionEvent::SentenceSpoken { text } => {
-                    self.transcript.push(Line::Partner(text, now_label()));
+                    let idx = match self.ai_line_idx {
+                        Some(i)
+                            if matches!(self.transcript.get(i), Some(Line::Partner(..))) =>
+                        {
+                            i
+                        }
+                        _ => {
+                            self.transcript.push(Line::Partner(text, now_label()));
+                            self.ai_line_idx = Some(self.transcript.len() - 1);
+                            self.transcript.len() - 1
+                        }
+                    };
+                    if let Some((tokens, secs)) = self.pending_stats.take() {
+                        let tps = tokens as f64 / secs.max(0.01);
+                        self.turn_stats.insert(
+                            idx,
+                            format!("{tokens} tok · {tps:.0} tok/s · {secs:.1}s"),
+                        );
+                    }
                 }
                 SessionEvent::CorrectionSuggested { correction } => {
                     if !self.vocab.iter().any(|w| w == &correction.word) {
@@ -608,6 +672,8 @@ impl AppState {
                 }
                 SessionEvent::Error { message, .. } => {
                     self.echo_pending = false;
+                    self.ai_line_idx = None;
+                    self.pending_stats = None;
                     // visible, not overwritten below by the idle swap
                     self.status = Status::Error(message.clone());
                     self.transcript.push(Line::Note(format!("Error: {message}")));
@@ -642,6 +708,16 @@ fn drain_capture(
     }
 }
 
+fn install_sink(
+    manager: &mut ConversationManager,
+    event_tx: &mpsc::SyncSender<UiEvent>,
+) {
+    let tx = event_tx.clone();
+    manager.set_event_sink(Box::new(move |ev| {
+        let _ = tx.send(UiEvent::LiveEvent(ev));
+    }));
+}
+
 fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiEvent>) {
     let mut manager: Option<ConversationManager> = None;
     let mut current_interrupt: Option<Arc<AtomicBool>> = None;
@@ -658,6 +734,7 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                         captured = Some((cap, sr));
                         let _ = drain_capture(&captured);
                         let _ = m.start_session();
+                        install_sink(&mut m, &event_tx);
                         manager = Some(m);
                         let _ = event_tx.send(UiEvent::Ready);
                     }
@@ -693,7 +770,9 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                         last_reply_audio = audio;
                         last_reply_sr = sr;
                     }
-                    let _ = event_tx.send(UiEvent::Events(events));
+                    // events already reached the UI live via
+                    // the sink; the Vec stays for the debug log.
+                    let _ = &events;
                 }
             }
             Ok(WorkerCmd::Download(root, set)) => {
@@ -719,6 +798,7 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                             captured = Some((cap, sr));
                             let mut m = m;
                             let _ = m.start_session();
+                            install_sink(&mut m, &event_tx);
                             manager = Some(m);
                             current_interrupt = Some(interrupt.clone());
                             let _ = event_tx.send(UiEvent::EngineReady);
@@ -748,6 +828,7 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                             captured = Some((cap, sr));
                             let mut m = m;
                             let _ = m.start_session();
+                            install_sink(&mut m, &event_tx);
                             manager = Some(m);
                             current_interrupt = Some(interrupt.clone());
                             let _ = event_tx.send(UiEvent::EngineReady);
@@ -770,7 +851,7 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                         last_reply_audio = audio;
                         last_reply_sr = sr;
                     }
-                    let _ = event_tx.send(UiEvent::Events(events));
+                    let _ = &events;
                 }
             }
             Ok(WorkerCmd::SaveLastAudioTo(path)) => {
@@ -798,6 +879,7 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                             captured = Some((cap, sr));
                             let mut m = m;
                             let _ = m.start_session();
+                            install_sink(&mut m, &event_tx);
                             manager = Some(m);
                             current_interrupt = Some(interrupt.clone());
                             let _ = event_tx.send(UiEvent::EngineReady);
@@ -870,6 +952,7 @@ enum Message {
     OutputChosen(String),
     PreviewVoice,
     ReplayText(String),
+    RegenerateText(String),
     CopyText(String),
     DraftChanged(String),
     SendText,
@@ -954,6 +1037,9 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
             }
             if state.clear_phase == 2 && state.clear_started.elapsed().as_millis() >= 600 {
                 state.transcript.clear();
+                state.turn_stats.clear();
+                state.ai_line_idx = None;
+                state.pending_stats = None;
                 state.clear_phase = 0;
                 state.notice = Some((
                     "Conversation cleared".to_string(),
@@ -1025,6 +1111,18 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                     UiEvent::Events(events) => {
                         state.apply_events(events);
                         scrolled = true;
+                    }
+                    UiEvent::LiveEvent(ev) => {
+                        match ev {
+                            SessionEvent::ReplyDelta { text_so_far } => {
+                                state.stream_delta(text_so_far);
+                                scrolled = true;
+                            }
+                            other => {
+                                state.apply_events(vec![other]);
+                                scrolled = true;
+                            }
+                        }
                     }
                     UiEvent::BuildError(e) => {
                         state.engine_built = false;
@@ -1281,6 +1379,9 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                             loaded.push(Line::Note(line.to_string()));
                         }
                     }
+                    state.turn_stats.clear();
+                    state.ai_line_idx = None;
+                    state.pending_stats = None;
                     if loaded.is_empty() {
                         state.transcript.push(Line::Note(format!(
                             "{name}: no messages found"
@@ -1351,6 +1452,20 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
         Message::CopyText(text) => iced::clipboard::write(text),
         Message::ReplayText(text) => {
             state.send(WorkerCmd::PreviewText(
+                text,
+                state.engine_options(),
+                state.interrupt.clone(),
+                state.playing.clone(),
+            ));
+            Task::none()
+        }
+        Message::RegenerateText(text) => {
+            state.echo_pending = true;
+            state.force_voice = false;
+            state.transcript.push(Line::User(text.clone(), now_label()));
+            state.cap_transcript();
+            state.pending_turn = true;
+            state.send(WorkerCmd::TextTurn(
                 text,
                 state.engine_options(),
                 state.interrupt.clone(),
@@ -2205,6 +2320,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
                 idx += 1;
                 // The AI card right below its user turn.
                 if let Some(Line::Partner(at, atime)) = state.transcript.get(idx) {
+                    let partner_idx = idx;
                     let mut ai_col = vec![
                         row![
                             text("AI").size(12).font(semibold()).color(sp_color(SP_LAVENDER.0, SP_LAVENDER.1, SP_LAVENDER.2)),
@@ -2251,6 +2367,10 @@ fn view(state: &AppState) -> Element<'_, Message> {
                             .style(app_button_style)
                             .padding([6, 12])
                             .on_press(Message::DownloadPressed(at.clone())),
+                            button(text("Regenerate").size(12))
+                                .style(app_button_style)
+                                .padding([6, 12])
+                                .on_press(Message::RegenerateText(t.clone())),
                         ]
                         .spacing(8)
                         .into(),
@@ -2264,6 +2384,14 @@ fn view(state: &AppState) -> Element<'_, Message> {
                                 .into(),
                         );
                         idx += 1;
+                    }
+                    if let Some(stats) = state.turn_stats.get(&partner_idx) {
+                        ai_col.push(
+                            text(stats.clone())
+                                .size(11)
+                                .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
+                                .into(),
+                        );
                     }
                     lines.push(
                         row![
@@ -2286,6 +2414,26 @@ fn view(state: &AppState) -> Element<'_, Message> {
                 }
             }
             Line::Partner(t, time) => {
+                let stats_el: Element<'_, Message> =
+                    match state.turn_stats.get(&idx) {
+                        Some(stats) => text(stats.clone())
+                            .size(11)
+                            .color(sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2))
+                            .into(),
+                        None => Space::new().height(0).into(),
+                    };
+                let regen_el: Element<'_, Message> =
+                    match state.transcript[..idx].iter().rev().find_map(|l| match l {
+                        Line::User(ut, _) => Some(ut.clone()),
+                        _ => None,
+                    }) {
+                        Some(prev) => button(text("Regenerate").size(12))
+                            .style(app_button_style)
+                            .padding([6, 12])
+                            .on_press(Message::RegenerateText(prev))
+                            .into(),
+                        None => Space::new().width(0).into(),
+                    };
                 lines.push(
                     row![
                     container(
@@ -2305,6 +2453,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
                                 ]
                                 .spacing(8),
                                 text(t).size(15),
+                                stats_el,
                                 row![
                                     button(
                                         row![
@@ -2334,6 +2483,7 @@ fn view(state: &AppState) -> Element<'_, Message> {
                                     .style(app_button_style)
                                     .padding([6, 12])
                                     .on_press(Message::DownloadPressed(t.clone())),
+                                    regen_el,
                                 ]
                                 .spacing(8),
                             ]
@@ -2582,6 +2732,28 @@ fn view(state: &AppState) -> Element<'_, Message> {
             .into(),
         );
     }
+    let ctx_chars: usize = state
+        .transcript
+        .iter()
+        .map(|l| match l {
+            Line::User(t, _) | Line::Partner(t, _) => t.len(),
+            Line::Correction(t) | Line::Note(t) => t.len(),
+        })
+        .sum();
+    let ctx_est = (ctx_chars + 240) / 4;
+    let ctx_frac = ctx_est as f32 / state.ctx_len.max(1) as f32;
+    let ctx_label = if ctx_est >= 1000 {
+        format!("~{:.1}k", ctx_est as f64 / 1000.0)
+    } else {
+        format!("~{ctx_est}")
+    };
+    let ctx_color = if ctx_frac > 0.9 {
+        sp_color(SP_RED.0, SP_RED.1, SP_RED.2)
+    } else if ctx_frac > 0.75 {
+        crate::theme::WARNING
+    } else {
+        sp_color(SP_MUTED.0, SP_MUTED.1, SP_MUTED.2)
+    };
     let header_controls: Vec<Element<'_, Message>> = match state.clear_phase {
         1 => vec![
             text("Clear conversation?")
@@ -2634,6 +2806,9 @@ fn view(state: &AppState) -> Element<'_, Message> {
         row![
             text("Conversation").size(15).font(semibold()),
             Space::new().width(Length::Fill),
+            text(format!("{ctx_label}/{} ctx", state.ctx_len))
+                .size(11)
+                .color(ctx_color),
             row(header_controls).spacing(8),
         ]
         .spacing(8)
