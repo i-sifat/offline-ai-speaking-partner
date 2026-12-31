@@ -1907,7 +1907,6 @@ fn profile_label(p: &speaking_partner_core::models::TtsProfile) -> String {
         "breeze_tts_2" => "Breeze-TTS-2".to_string(),
         "omnivoice" => "OmniVoice".to_string(),
         "chatterbox_turbo" => "Chatterbox".to_string(),
-        "qwen3_tts_0_6b_base" => "Qwen3-TTS 0.6B".to_string(),
         _ => {
             let short = p.label.split('(').next().unwrap_or(&p.label).trim();
             if short.chars().count() > 16 {

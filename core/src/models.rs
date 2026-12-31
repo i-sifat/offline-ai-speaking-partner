@@ -563,23 +563,6 @@ pub fn tts_profiles() -> Vec<TtsProfile> {
             user_score: Some(8.0),
             license_note: "MIT (upstream code; verify weights terms)".to_string(),
         },
-        TtsProfile {
-            id: "qwen3_tts_0_6b_base".to_string(),
-            label: "Qwen3-TTS 0.6B Base clone (GGUF, Vulkan)".to_string(),
-            engine: "audiocpp-gguf".to_string(),
-            audiocpp_family: "qwen3_tts".to_string(),
-            request_options: vec![],
-            model_file: "qwen3-tts-12hz-0.6b-base-q8_0.gguf".to_string(),
-            voices: voices(&[("clone", "Voice clone (reference)")]),
-            default_voice: "clone".to_string(),
-            // Batch-demo wall/audio incl. load; per-line generation RTF
-            // was not cleanly separated for this model (see survey).
-            rtf_vulkan: Some(2.70),
-            rtf_cpu: None,
-            sample_rate: 24_000,
-            user_score: None,
-            license_note: "Apache-2.0 (upstream; verify GGUF repack terms)".to_string(),
-        },
     ]
 }
 
@@ -727,14 +710,6 @@ pub fn download_catalog() -> Vec<DownloadEntry> {
             "Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF/qwen3-tts-12hz-1.7b-customvoice-q8_0.gguf",
         ),
         dl(
-            "qwen3_tts_0_6b_base", "tts", "audiocpp-gguf",
-            "qwen3-tts-12hz-0.6b-base-q8_0.gguf",
-            1_991_217_728,
-            "c7d0e6c9485a25ae1f6a4c0796f0023230a0051c44cbd2bd05d73770f2cce637",
-            "Apache-2.0 (upstream; verify GGUF repack terms)",
-            "Qwen3-TTS-12Hz-0.6B-Base-GGUF/qwen3-tts-12hz-0.6b-base-q8_0.gguf",
-        ),
-        dl(
             "breeze_tts_2", "tts", "audiocpp-gguf", "breeze-tts-2-q4_0.gguf",
             3_794_800_192,
             "56b3cc598b1f9220b6fb23dc9eaa098a9a1d0cc6604298a76faac79eef4824b8",
@@ -798,7 +773,6 @@ pub fn download_sets() -> Vec<&'static str> {
         "phonon_40m_en",
         "moss_nano",
         "qwen3_tts_1_7b_customvoice",
-        "qwen3_tts_0_6b_base",
         "breeze_tts_2",
         "omnivoice",
         "chatterbox_turbo",

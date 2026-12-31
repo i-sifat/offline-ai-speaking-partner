@@ -9,7 +9,7 @@
 
 use crate::engine_factory::{build_manager, find_profile, EngineOptions};
 use speaking_partner_core::engines::{AsrEngine, LlmEngine, Message, TtsEngine};
-use speaking_partner_core::models::download_catalog;
+use speaking_partner_core::models::{download_catalog, tts_profiles};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -89,6 +89,7 @@ pub fn run(args: &[String]) -> i32 {
     let mut wav_path: Option<PathBuf> = None;
     let mut expected: Option<String> = None;
     let mut json = false;
+    let mut quick = false;
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
@@ -101,6 +102,7 @@ pub fn run(args: &[String]) -> i32 {
             "--wav" => wav_path = Some(PathBuf::from(next(&mut i))),
             "--expected" => expected = Some(next(&mut i)),
             "--json" => json = true,
+            "--quick" => quick = true,
             "--backend" => {
                 let v = next(&mut i);
                 opts.asr_backend = v.clone();
@@ -275,38 +277,51 @@ pub fn run(args: &[String]) -> i32 {
     #[cfg(not(feature = "llama-cpu"))]
     stages.push(Stage::skip("llm-generate", "llama-cpu feature off"));
 
-    // --- TTS load + synthesize ---
+    // --- TTS: every profile load + synthesize (or just the
+    // selected one with --quick) ---
     #[cfg(feature = "audiocpp")]
     {
-        let t = Instant::now();
-        match find_profile(&opts.tts_profile_id) {
-            Ok(profile) => {
-                match crate::engine_factory::build_audiocpp_tts(&opts, &profile) {
-                    Ok(mut tts) => {
-                        let gen = Instant::now();
-                        match tts.synthesize("Hello! This is a doctor smoke test.", &profile.default_voice) {
-                            Ok(samples) => {
-                                let secs = gen.elapsed().as_secs_f64();
-                                let audio = samples.len() as f64 / profile.sample_rate as f64;
-                                stages.push(Stage::pass(
-                                    "tts-synthesize",
-                                    t,
-                                    format!(
-                                        "{}: {:.2}s audio in {:.2}s (RTF {:.3})",
-                                        profile.id,
-                                        audio,
-                                        secs,
-                                        secs / audio.max(1e-9)
-                                    ),
-                                ));
-                            }
-                            Err(e) => stages.push(Stage::fail("tts-synthesize", t, e.message)),
-                        }
-                    }
-                    Err(e) => stages.push(Stage::fail("tts-synthesize", t, e)),
-                }
+        for profile in tts_profiles() {
+            let name = format!("tts-{}", profile.id);
+            if quick && profile.id != opts.tts_profile_id {
+                continue;
             }
-            Err(e) => stages.push(Stage::fail("tts-synthesize", t, e)),
+            let t = Instant::now();
+            let on_disk = opts.models_root.join(&profile.model_file).exists()
+                || opts.models_root.join("models").join(&profile.model_file).exists();
+            if !on_disk {
+                stages.push(Stage::skip(&name, "model not downloaded"));
+                continue;
+            }
+            let mut popts = opts.clone();
+            popts.tts_voice = Some(profile.default_voice.clone());
+            match crate::engine_factory::build_audiocpp_tts(&popts, &profile) {
+                Ok(mut tts) => {
+                    let gen = Instant::now();
+                    match tts.synthesize(
+                        "Hello! This is a doctor smoke test.",
+                        &profile.default_voice,
+                    ) {
+                        Ok(samples) => {
+                            let secs = gen.elapsed().as_secs_f64();
+                            let audio =
+                                samples.len() as f64 / profile.sample_rate as f64;
+                            stages.push(Stage::pass(
+                                &name,
+                                t,
+                                format!(
+                                    "{:.2}s audio in {:.2}s (RTF {:.3})",
+                                    audio,
+                                    secs,
+                                    secs / audio.max(1e-9)
+                                ),
+                            ));
+                        }
+                        Err(e) => stages.push(Stage::fail(&name, t, e.message)),
+                    }
+                }
+                Err(e) => stages.push(Stage::fail(&name, t, e)),
+            }
         }
     }
     #[cfg(not(feature = "audiocpp"))]
@@ -332,6 +347,62 @@ pub fn run(args: &[String]) -> i32 {
     }
     #[cfg(not(feature = "mic"))]
     stages.push(Stage::skip("audio-devices", "mic feature off"));
+
+    // --- virtual microphone: feed a wav through the real
+    // capture processor + VAD segmentation (no hardware) ---
+    #[cfg(feature = "mic")]
+    {
+        if let Some(wav_path) = &wav_path {
+            let t = Instant::now();
+            match crate::wav::read_wav(wav_path) {
+                Ok(wav) => {
+                    let mut cap = crate::audio::MicCapture::start_test_source(
+                        wav.samples.clone(),
+                        wav.sample_rate,
+                        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                        None,
+                    );
+                    let seg = cap.next_turn(30);
+                    let rms_v = if seg.is_empty() {
+                        0.0
+                    } else {
+                        (seg.iter().map(|v| v * v).sum::<f32>() / seg.len() as f32).sqrt()
+                    };
+                    let secs = seg.len() as f64 / 16_000.0;
+                    if seg.len() >= 4800 && rms_v > 0.005 {
+                        stages.push(Stage::pass(
+                            "mic-loop",
+                            t,
+                            format!(
+                                "segmented {:.2}s of speech from {:.2}s wav (rms {:.3})",
+                                secs,
+                                wav.samples.len() as f64 / wav.sample_rate.max(1) as f64,
+                                rms_v
+                            ),
+                        ));
+                    } else {
+                        stages.push(Stage::fail(
+                            "mic-loop",
+                            t,
+                            format!(
+                                "no speech segment (got {:.2}s, rms {:.4})",
+                                secs, rms_v
+                            ),
+                        ));
+                    }
+                }
+                Err(e) => stages.push(Stage::fail("mic-loop", t, e)),
+            }
+        } else {
+            stages.push(Stage::skip(
+                "mic-loop",
+                "pass --wav <file> to run the virtual mic test",
+            ));
+        }
+    }
+    #[cfg(not(feature = "mic"))]
+    stages.push(Stage::skip("mic-loop", "mic feature off"));
 
     // --- full typed pipeline (no audio hardware involved) ---
     {

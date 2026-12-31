@@ -140,8 +140,76 @@ pub fn vad_segments(samples: &[f32], sample_rate: u32) -> Vec<Vec<f32>> {
 #[cfg(feature = "mic")]
 pub struct MicCapture {
     rx: mpsc::Receiver<Vec<f32>>,
-    _stream: cpal::Stream,
+    _stream: Option<cpal::Stream>,
+    _feeder: Option<std::thread::JoinHandle<()>>,
     buffer: Vec<f32>,
+}
+
+/// Per-chunk capture processing shared by the cpal callback
+/// and the doctor's virtual test source: mono downmix, level
+/// meter, barge-in energy tracking, resample to 16 kHz.
+#[cfg(feature = "mic")]
+struct ChunkProcessor {
+    tx: mpsc::SyncSender<Vec<f32>>,
+    playing: Arc<AtomicBool>,
+    interrupt: Arc<AtomicBool>,
+    level: Option<Arc<std::sync::atomic::AtomicU32>>,
+    resampler: LinearResampler,
+    loud_ms: u32,
+    channels: usize,
+    in_rate: u32,
+}
+
+#[cfg(feature = "mic")]
+impl ChunkProcessor {
+    fn new(
+        tx: mpsc::SyncSender<Vec<f32>>,
+        playing: Arc<AtomicBool>,
+        interrupt: Arc<AtomicBool>,
+        level: Option<Arc<std::sync::atomic::AtomicU32>>,
+        channels: usize,
+        in_rate: u32,
+    ) -> Self {
+        Self {
+            tx,
+            playing,
+            interrupt,
+            level,
+            resampler: LinearResampler::new(in_rate, 16_000),
+            loud_ms: 0,
+            channels,
+            in_rate,
+        }
+    }
+
+    fn handle(&mut self, data: &[f32]) {
+        let mut mono = Vec::with_capacity(data.len() / self.channels.max(1));
+        for frame in data.chunks_exact(self.channels.max(1)) {
+            mono.push(frame.iter().sum::<f32>() / self.channels.max(1) as f32);
+        }
+        if let Some(level) = &self.level {
+            let milli = (rms(&mono) * 1000.0) as u32;
+            let prev = level.load(Ordering::SeqCst);
+            level.store(milli.max(prev * 9 / 10), Ordering::SeqCst);
+        }
+        if self.playing.load(Ordering::SeqCst) {
+            let chunk_rms = rms(&mono);
+            let chunk_ms = (mono.len() as u64 * 1000 / self.in_rate.max(1) as u64) as u32;
+            if chunk_rms > 0.06 {
+                self.loud_ms += chunk_ms;
+                if self.loud_ms > 150 {
+                    self.interrupt.store(true, Ordering::SeqCst);
+                }
+            } else {
+                self.loud_ms = self.loud_ms.saturating_sub(chunk_ms);
+            }
+        }
+        let mut out16 = Vec::new();
+        self.resampler.push(&mono, &mut out16);
+        if !out16.is_empty() {
+            let _ = self.tx.try_send(out16);
+        }
+    }
 }
 
 #[cfg(feature = "mic")]
@@ -166,55 +234,8 @@ impl MicCapture {
         let in_rate = config.sample_rate.0;
         let (tx, rx) = mpsc::sync_channel::<Vec<f32>>(64);
 
-        struct CbState {
-            tx: mpsc::SyncSender<Vec<f32>>,
-            playing: Arc<AtomicBool>,
-            interrupt: Arc<AtomicBool>,
-            level: Option<Arc<std::sync::atomic::AtomicU32>>,
-            resampler: LinearResampler,
-            loud_ms: u32,
-            channels: usize,
-            in_rate: u32,
-        }
-        impl CbState {
-            fn handle(&mut self, data: &[f32]) {
-                let mut mono = Vec::with_capacity(data.len() / self.channels.max(1));
-                for frame in data.chunks_exact(self.channels.max(1)) {
-                    mono.push(frame.iter().sum::<f32>() / self.channels.max(1) as f32);
-                }
-                if let Some(level) = &self.level {
-                    let milli = (rms(&mono) * 1000.0) as u32;
-                    let prev = level.load(Ordering::SeqCst);
-                    level.store(milli.max(prev * 9 / 10), Ordering::SeqCst);
-                }
-                if self.playing.load(Ordering::SeqCst) {
-                    let chunk_rms = rms(&mono);
-                    let chunk_ms = (mono.len() as u64 * 1000 / self.in_rate.max(1) as u64) as u32;
-                    if chunk_rms > 0.06 {
-                        self.loud_ms += chunk_ms;
-                        if self.loud_ms > 150 {
-                            self.interrupt.store(true, Ordering::SeqCst);
-                        }
-                    } else {
-                        self.loud_ms = self.loud_ms.saturating_sub(chunk_ms);
-                    }
-                }
-                let mut out16 = Vec::new();
-                self.resampler.push(&mono, &mut out16);
-                if !out16.is_empty() {
-                    let _ = self.tx.try_send(out16);
-                }
-            }
-        }
-        let make_state = |tx: mpsc::SyncSender<Vec<f32>>| CbState {
-            tx,
-            playing: playing.clone(),
-            interrupt: interrupt.clone(),
-            level: level.clone(),
-            resampler: LinearResampler::new(in_rate, 16_000),
-            loud_ms: 0,
-            channels,
-            in_rate,
+        let make_state = |tx: mpsc::SyncSender<Vec<f32>>| {
+            ChunkProcessor::new(tx, playing.clone(), interrupt.clone(), level.clone(), channels, in_rate)
         };
 
         let stream = match format {
@@ -258,9 +279,38 @@ impl MicCapture {
         stream.play().map_err(|e| format!("start input stream: {e}"))?;
         Ok(Self {
             rx,
-            _stream: stream,
+            _stream: Some(stream),
+            _feeder: None,
             buffer: Vec::new(),
         })
+    }
+
+    /// Virtual microphone for headless tests (doctor): feeds
+    /// mono samples at `in_rate` through the exact same chunk
+    /// processor (downmix/resample/level) the cpal callback
+    /// uses, in 20 ms frames. `next_turn` segmentation then
+    /// behaves as it would for a real device.
+    pub fn start_test_source(
+        samples: Vec<f32>,
+        in_rate: u32,
+        playing: Arc<AtomicBool>,
+        interrupt: Arc<AtomicBool>,
+        level: Option<Arc<std::sync::atomic::AtomicU32>>,
+    ) -> Self {
+        let (tx, rx) = mpsc::sync_channel::<Vec<f32>>(64);
+        let feeder = std::thread::spawn(move || {
+            let mut proc = ChunkProcessor::new(tx, playing, interrupt, level, 1, in_rate);
+            let frame = (in_rate / 50).max(1) as usize;
+            for chunk in samples.chunks(frame) {
+                proc.handle(chunk);
+            }
+        });
+        Self {
+            rx,
+            _stream: None,
+            _feeder: Some(feeder),
+            buffer: Vec::new(),
+        }
     }
 
     /// Block until a speech segment ends (700 ms silence after speech)
