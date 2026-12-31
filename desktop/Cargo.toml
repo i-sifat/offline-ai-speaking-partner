@@ -22,6 +22,8 @@ serde_json = "1"
 # audio.cpp GGUF adapters (ASR + TTS Vulkan/CPU). Needs libaudiocpp.so
 # via engines-desktop's AUDIOCPP_LIB_DIR (see IMPLEMENTATION_STATUS.md).
 audiocpp = ["speaking-partner-engines-desktop/audiocpp"]
+# Telegram TinyASR CPU ASR (alternative to Moonshine).
+tinyasr = ["speaking-partner-engines-desktop/tinyasr"]
 # llama.cpp LLM adapter (CPU). Needs libclang + cmake at build time.
 llama-cpu = ["speaking-partner-engines-desktop/llama-cpu"]
 # GPU offload for the LLM (needs Vulkan SDK at build time).

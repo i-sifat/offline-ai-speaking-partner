@@ -137,8 +137,8 @@ enum WorkerCmd {
     /// Mic thread stopped itself (auto-listen off): sync the UI.
     MicStopped,
     SetMode(ConversationMode),
-    /// Download the minimal model set into the given root.
-    Download(std::path::PathBuf),
+    /// Download a model set ("minimal", "tinyasr", ...) into the root.
+    Download(std::path::PathBuf, String),
 }
 
 enum UiEvent {
@@ -176,6 +176,9 @@ struct PersistedSettings {
     top_k: u32,
     ctx_len: u32,
     debug_logging: bool,
+    /// 0 = Moonshine (audio.cpp), 1 = TinyASR (CPU).
+    #[serde(default)]
+    asr_engine_idx: usize,
 }
 
 impl Default for PersistedSettings {
@@ -195,6 +198,7 @@ impl Default for PersistedSettings {
             top_k: 40,
             ctx_len: 4096,
             debug_logging: false,
+            asr_engine_idx: 0,
         }
     }
 }
@@ -242,6 +246,7 @@ fn save_persisted(state: &AppState) {
         top_k: state.top_k,
         ctx_len: state.ctx_len,
         debug_logging: state.debug_logging,
+        asr_engine_idx: state.asr_engine_idx,
     };
     let path = persisted_path();
     if let Some(parent) = path.parent() {
@@ -354,6 +359,8 @@ pub struct AppState {
     top_k: u32,
     ctx_len: u32,
     debug_logging: bool,
+    /// 0 = Moonshine (audio.cpp), 1 = TinyASR (CPU).
+    asr_engine_idx: usize,
     /// Backend switch waiting for confirmation (mic live).
     pending_backend: Option<usize>,
     settings_dirty: bool,
@@ -502,6 +509,7 @@ impl Default for AppState {
                 persisted.ctx_len
             },
             debug_logging: persisted.debug_logging,
+            asr_engine_idx: persisted.asr_engine_idx.min(1),
             pending_backend: None,
             settings_dirty: false,
             last_save: std::time::Instant::now(),
@@ -539,6 +547,11 @@ impl AppState {
             tts_backend: backend.to_string(),
             llm_backend: backend.to_string(),
             llm_model: self.llm_files.get(self.llm_idx).cloned(),
+            asr_engine: if self.asr_engine_idx == 1 {
+                "tinyasr".to_string()
+            } else {
+                "audiocpp".to_string()
+            },
             temperature: self.temperature,
             top_k: self.top_k as i32,
             ctx_len: self.ctx_len,
@@ -683,11 +696,11 @@ fn worker_loop(cmd_rx: mpsc::Receiver<WorkerCmd>, event_tx: mpsc::SyncSender<UiE
                     let _ = event_tx.send(UiEvent::Events(events));
                 }
             }
-            Ok(WorkerCmd::Download(root)) => {
+            Ok(WorkerCmd::Download(root, set)) => {
                 let mut report = |line: String| {
                     let _ = event_tx.send(UiEvent::Progress(line));
                 };
-                match crate::models_download::download_set(&root, "minimal", &mut report) {
+                match crate::models_download::download_set(&root, &set, &mut report) {
                     Ok(()) => {
                         let _ = event_tx.send(UiEvent::DownloadDone(
                             "Models downloaded. Tap Talk.".to_string(),
@@ -872,6 +885,7 @@ enum Message {
     AutoListenChanged(bool),
     ModeChosen(String),
     LlmChosen(String),
+    AsrChosen(String),
     SettingsTab(u8),
     TemperatureChanged(f32),
     TopKChanged(f32),
@@ -901,6 +915,7 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
         Message::ProfileChosen(_)
             | Message::VoiceChosen(_)
             | Message::LlmChosen(_)
+            | Message::AsrChosen(_)
             | Message::ModeChosen(_)
             | Message::VolumeChanged(_)
             | Message::AutoListenChanged(_)
@@ -1009,6 +1024,13 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
                     }
                     UiEvent::DownloadDone(msg) => {
                         state.engine_dirty = true;
+                        if state.asr_engine_idx == 1 {
+                            state.send(WorkerCmd::Build(
+                                state.engine_options(),
+                                state.interrupt.clone(),
+                                state.playing.clone(),
+                            ));
+                        }
                         state.llm_files = scan_llms(&models_root());
                         state.download_status = msg.clone();
                         state.transcript.push(Line::Note(msg));
@@ -1160,6 +1182,26 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
         }
         Message::BackendConfirmNo => {
             state.pending_backend = None;
+            Task::none()
+        }
+        Message::AsrChosen(label) => {
+            let idx = if label.starts_with("TinyASR") { 1 } else { 0 };
+            state.asr_engine_idx = idx;
+            state.engine_dirty = true;
+            let tiny_ready = models_root().join("tinyasr-en-ru-uk.tzf.gz").exists();
+            if idx == 1 && !tiny_ready {
+                state.download_status =
+                    "Downloading TinyASR model (one-time, ~35 MB)…".to_string();
+                state.send(WorkerCmd::Download(
+                    state.engine_options().models_root.clone(),
+                    "tinyasr".to_string(),
+                ));
+            } else {
+                if state.mic_on {
+                    state.status = Status::Loading;
+                }
+                state.send(WorkerCmd::Build(state.engine_options(), state.interrupt.clone(), state.playing.clone()));
+            }
             Task::none()
         }
         Message::LlmChosen(label) => {
@@ -1465,7 +1507,10 @@ fn update(state: &mut AppState, message: Message) -> Task<Message> {
         }
         Message::DownloadModels => {
             state.download_status = "Downloading models (one-time, ~3.4 GiB)…".to_string();
-            state.send(WorkerCmd::Download(state.engine_options().models_root.clone()));
+            state.send(WorkerCmd::Download(
+                state.engine_options().models_root.clone(),
+                "minimal".to_string(),
+            ));
             Task::none()
         }
         Message::BackendChosen(label) => {

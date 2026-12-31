@@ -11,6 +11,8 @@
 pub mod audiocpp_adapter;
 #[cfg(feature = "llama-cpu")]
 pub mod llama_adapter;
+#[cfg(feature = "tinyasr")]
+pub mod tinyasr_adapter;
 
 use speaking_partner_core::config::AccentProfile;
 use speaking_partner_core::engines::{EngineError, EngineResult, PronunciationEngine};

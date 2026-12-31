@@ -31,7 +31,7 @@ export CMAKE_PREFIX_PATH="$VULKAN_SDK:$ROOT/spikes/tools/vulkan/usr"
 export RUSTFLAGS='-C link-arg=-Wl,-rpath,$ORIGIN/lib'
 
 echo "== cargo build --release (audiocpp,gpu,mic,gui)"
-cargo build --release -p speaking-partner-desktop --features audiocpp,gpu,mic,gui
+cargo build --release -p speaking-partner-desktop --features audiocpp,gpu,mic,gui,tinyasr
 
 echo "== assembling $PKG"
 rm -rf "$OUT"

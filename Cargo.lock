@@ -3565,8 +3565,10 @@ name = "speaking-partner-engines-desktop"
 version = "1.0.0"
 dependencies = [
  "encoding_rs",
+ "flate2",
  "llama-cpp-2",
  "speaking-partner-core",
+ "tinyasr",
 ]
 
 [[package]]
@@ -3760,6 +3762,11 @@ dependencies = [
  "pkg-config",
  "tracing",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
+source = "git+https://github.com/dkaraush/tinyasr?rev=c2e03f26442ab2e4b9e14c3919a85eede2f86d84#c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
 
 [[package]]
 name = "tinystr"

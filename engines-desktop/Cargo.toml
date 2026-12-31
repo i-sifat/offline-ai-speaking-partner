@@ -12,6 +12,9 @@ speaking-partner-core = { path = "../core" }
 # The crate compiles its vendored llama.cpp at build time.
 llama-cpp-2 = { version = "0.1.161", optional = true, features = ["sampler"] }
 encoding_rs = { version = "0.8", optional = true }
+# Telegram TinyASR (Apache-2.0, pure Rust, zero deps of its own).
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84", optional = true }
+flate2 = { version = "1", optional = true }
 
 [features]
 llama-cpu = ["dep:llama-cpp-2", "dep:encoding_rs"]
@@ -22,6 +25,8 @@ audiocpp = []
 # Vulkan SDK: set VULKAN_SDK to a dir with include/, lib/, bin/glslc
 # (on this dev host: extracted .debs under spikes/tools/vulkan-sdk).
 llama-vulkan = ["llama-cpu", "llama-cpp-2/vulkan"]
+# TinyASR CPU ASR alternative to the audio.cpp Moonshine path.
+tinyasr = ["dep:tinyasr", "dep:flate2"]
 
 [[example]]
 name = "audiocpp_spike"

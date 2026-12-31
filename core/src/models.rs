@@ -661,6 +661,35 @@ pub fn download_catalog() -> Vec<DownloadEntry> {
             "CC BY 4.0",
             "PocketTTS-GGUF/english/pocket-tts-english-q8_0.gguf",
         ),
+        DownloadEntry {
+            set: "tinyasr".to_string(),
+            entry: ModelEntry {
+                slot: "asr".to_string(),
+                engine: "tinyasr".to_string(),
+                file: "tinyasr-en-ru-uk.tzf.gz".to_string(),
+                bytes: 33_400_935,
+                sha256: "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53"
+                    .to_string(),
+                license: "Apache-2.0 (Telegram TinyASR; training data YODAS v3 CC BY 3.0)"
+                    .to_string(),
+                download_url: "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/en-ru-uk.tzf.gz"
+                    .to_string(),
+            },
+        },
+        DownloadEntry {
+            set: "tinyasr".to_string(),
+            entry: ModelEntry {
+                slot: "asr-vad".to_string(),
+                engine: "tinyasr".to_string(),
+                file: "tinyasr-silero-vad.onnx.gz".to_string(),
+                bytes: 1_936_861,
+                sha256: "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"
+                    .to_string(),
+                license: "MIT (Silero VAD, bundled with TinyASR Apache-2.0)".to_string(),
+                download_url: "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/silero_vad.onnx.gz"
+                    .to_string(),
+            },
+        },
         dl(
             "pocket_gguf", "tts-embedding", "audiocpp-gguf", "embeddings/alba.safetensors",
             6_194_424,

@@ -44,7 +44,7 @@ jobs:
       - name: Core tests
         run: cargo test --workspace
       - name: Build (release, Vulkan)
-        run: cargo build --release -p speaking-partner-desktop --features audiocpp,gpu,mic,gui
+        run: cargo build --release -p speaking-partner-desktop --features audiocpp,gpu,mic,gui,tinyasr
         env:
           RUSTFLAGS: "-C link-arg=-Wl,-rpath,$ORIGIN/lib"
       - name: Smoke check (binary starts without any models)

@@ -24,6 +24,9 @@ pub struct EngineOptions {
     /// LLM GGUF filename (catalog pick); None = Gemma 4 E2B default.
     pub llm_model: Option<String>,
     pub llm_threads: i32,
+    /// ASR engine: "audiocpp" (Moonshine GGUF, default) or
+    /// "tinyasr" (Telegram CPU Zipformer, needs --features tinyasr).
+    pub asr_engine: String,
     pub threads: i32,
     /// LLM sampling (Advanced settings; defaults match the
     /// measured conversation tuning).
@@ -104,6 +107,8 @@ impl Default for EngineOptions {
             asr_backend: "vulkan".to_string(),
             tts_backend: "vulkan".to_string(),
             llm_backend: "vulkan".to_string(),
+            asr_engine: std::env::var("SPEAKING_PARTNER_ASR_ENGINE")
+                .unwrap_or_else(|_| "audiocpp".to_string()),
             llm_model: None,
             llm_threads: threads,
             threads,
@@ -210,6 +215,32 @@ fn build_audiocpp_tts(
     )
     .map_err(|e| format!("load TTS {} ({}): {}{}", profile.id, path.display(), e.message, MODEL_HINT))?;
     Ok(Box::new(tts))
+}
+
+#[cfg(feature = "tinyasr")]
+fn build_tinyasr_asr(
+    opts: &EngineOptions,
+) -> Result<Box<dyn speaking_partner_core::engines::AsrEngine>, String> {
+    use speaking_partner_engines_desktop::tinyasr_adapter::TinyAsr;
+    let asr_path = model_path(&opts.models_root, "", "tinyasr-en-ru-uk.tzf.gz");
+    let vad_path = model_path(&opts.models_root, "", "tinyasr-silero-vad.onnx.gz");
+    let engine = TinyAsr::load(&asr_path, &vad_path, opts.threads.max(1) as usize)
+        .map_err(|e| {
+            format!(
+                "load TinyASR ({}): {}{}",
+                asr_path.display(),
+                e.message,
+                MODEL_HINT
+            )
+        })?;
+    Ok(Box::new(engine))
+}
+
+#[cfg(not(feature = "tinyasr"))]
+fn build_tinyasr_asr(
+    _opts: &EngineOptions,
+) -> Result<Box<dyn speaking_partner_core::engines::AsrEngine>, String> {
+    Err("TinyASR unavailable: rebuild with --features tinyasr".to_string())
 }
 
 #[cfg(feature = "audiocpp")]
@@ -334,7 +365,12 @@ pub fn build_manager(
     let _ = &profile;
     let _ = &playing;
     #[cfg(feature = "audiocpp")]
-    let asr: Box<dyn speaking_partner_core::engines::AsrEngine> = build_audiocpp_asr(opts)?;
+    let asr: Box<dyn speaking_partner_core::engines::AsrEngine> =
+        if opts.asr_engine == "tinyasr" {
+            build_tinyasr_asr(opts)?
+        } else {
+            build_audiocpp_asr(opts)?
+        };
     #[cfg(not(feature = "audiocpp"))]
     let asr: Box<dyn speaking_partner_core::engines::AsrEngine> = {
         let _ = opts;

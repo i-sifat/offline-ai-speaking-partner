@@ -169,12 +169,12 @@ rustup target add x86_64-pc-windows-gnu >/dev/null 2>&1 || true
 
 echo "== pass 1: build everything, the final link will miss the archives"
 cargo build --release -p speaking-partner-desktop \
-  --target x86_64-pc-windows-gnu --features audiocpp,gpu,mic,gui || true
+  --target x86_64-pc-windows-gnu --features audiocpp,gpu,mic,gui,tinyasr || true
 
 echo "== pass 2: relink with the static archives rescanned"
 export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,--start-group -C link-arg=-l:libllama.a -C link-arg=-l:ggml.a -C link-arg=-l:ggml-base.a -C link-arg=-l:ggml-cpu.a -C link-arg=-l:ggml-vulkan.a -C link-arg=-l:libllama-common.a -C link-arg=-Wl,--end-group -C link-arg=-lmsvcrt -C link-arg=-lmingwex -C link-arg=-static-libgcc -C link-arg=-static-libstdc++ -C link-arg=-lstdc++ -C link-arg=-lgomp -C link-arg=-lkernel32 -C link-arg=-ladvapi32 -C link-arg=-L$WSDK/Lib -C link-arg=-lvulkan"
 cargo build --release -p speaking-partner-desktop \
-  --target x86_64-pc-windows-gnu --features audiocpp,gpu,mic,gui
+  --target x86_64-pc-windows-gnu --features audiocpp,gpu,mic,gui,tinyasr
 
 REL="$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/release"
 EXE="$REL/speaking-partner-desktop.exe"

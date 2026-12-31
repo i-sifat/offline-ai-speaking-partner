@@ -561,6 +561,46 @@ pub(super) fn sidebar<'a>(state: &'a AppState) -> container::Container<'a, Messa
                 .into(),
             ],
         ));
+        let tiny_ready = models_root().join("tinyasr-en-ru-uk.tzf.gz").exists();
+        let asr_note = if state.asr_engine_idx == 1 {
+            if tiny_ready {
+                "TinyASR model downloaded and ready."
+            } else {
+                "Downloads the 35 MB TinyASR model on select."
+            }
+        } else {
+            "Moonshine comes with the default voices download."
+        };
+        content.push(section_card(
+            I_WAVE,
+            "Speech recognition",
+            "How your voice becomes text",
+            vec![
+                labeled_field(
+                    "Engine",
+                    pick_list(
+                        vec![
+                            "Moonshine (GPU/CPU)".to_string(),
+                            "TinyASR (CPU, 35 MB)".to_string(),
+                        ],
+                        Some(
+                            if state.asr_engine_idx == 1 {
+                                "TinyASR (CPU, 35 MB)".to_string()
+                            } else {
+                                "Moonshine (GPU/CPU)".to_string()
+                            },
+                        ),
+                        Message::AsrChosen,
+                    )
+                    .style(app_pick_style)
+                    .padding([10, 12])
+                    .text_size(13)
+                    .width(Length::Fill)
+                    .into(),
+                ),
+                text(asr_note).size(12).color(muted).into(),
+            ],
+        ));
         content.push(section_card(
             I_GAUGE,
             "Session",
