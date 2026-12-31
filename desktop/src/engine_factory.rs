@@ -193,7 +193,7 @@ fn model_path(root: &std::path::Path, subdir: &str, file: &str) -> PathBuf {
 }
 
 #[cfg(feature = "audiocpp")]
-fn build_audiocpp_tts(
+pub(crate) fn build_audiocpp_tts(
     opts: &EngineOptions,
     profile: &TtsProfile,
 ) -> Result<Box<dyn TtsEngine>, String> {
@@ -218,7 +218,7 @@ fn build_audiocpp_tts(
 }
 
 #[cfg(feature = "tinyasr")]
-fn build_tinyasr_asr(
+pub(crate) fn build_tinyasr_asr(
     opts: &EngineOptions,
 ) -> Result<Box<dyn speaking_partner_core::engines::AsrEngine>, String> {
     use speaking_partner_engines_desktop::tinyasr_adapter::TinyAsr;
@@ -237,14 +237,14 @@ fn build_tinyasr_asr(
 }
 
 #[cfg(not(feature = "tinyasr"))]
-fn build_tinyasr_asr(
+pub(crate) fn build_tinyasr_asr(
     _opts: &EngineOptions,
 ) -> Result<Box<dyn speaking_partner_core::engines::AsrEngine>, String> {
     Err("TinyASR unavailable: rebuild with --features tinyasr".to_string())
 }
 
 #[cfg(feature = "audiocpp")]
-fn build_audiocpp_asr(
+pub(crate) fn build_audiocpp_asr(
     opts: &EngineOptions,
 ) -> Result<Box<dyn speaking_partner_core::engines::AsrEngine>, String> {
     use speaking_partner_engines_desktop::audiocpp_adapter::AudioCppMoonshineAsr;
@@ -259,7 +259,7 @@ fn build_audiocpp_asr(
 }
 
 #[cfg(feature = "llama-cpu")]
-fn build_llm(
+pub(crate) fn build_llm(
     opts: &EngineOptions,
 ) -> Result<Box<dyn speaking_partner_core::engines::LlmEngine>, String> {
     use speaking_partner_engines_desktop::llama_adapter::LlamaCppEngine;

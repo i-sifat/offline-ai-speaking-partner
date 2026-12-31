@@ -10,6 +10,7 @@
 //! without a microphone.
 
 mod audio;
+mod doctor;
 mod engine_factory;
 mod models_download;
 #[cfg(feature = "gui")]
@@ -29,6 +30,7 @@ fn print_usage() {
     println!();
     println!("Usage:");
     println!("  voices");
+    println!("  doctor [--wav <file>] [--expected <text>] [--json] [engine options]  headless smoke test, timed stages");
     println!("  file <input.wav> [--tts <profile-id>] [--voice <voice-id>]");
     println!("  loop [--source mic|file:<wav>] [--max-turns N] [engine options as file]");
     println!("       [--backend vulkan|cpu] [--llm-backend vulkan|cpu]");
@@ -627,6 +629,7 @@ fn acquire_single_instance() -> Option<SingleInstance> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = match args.first().map(|s| s.as_str()) {
+        Some("doctor") => doctor::run(&args[1..]),
         Some("voices") => {
             cmd_voices();
             0
