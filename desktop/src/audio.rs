@@ -187,13 +187,14 @@ impl ChunkProcessor {
         for frame in data.chunks_exact(self.channels.max(1)) {
             mono.push(frame.iter().sum::<f32>() / self.channels.max(1) as f32);
         }
+        let chunk_rms = rms(&mono);
+        push_history(&LEVEL_HISTORY, chunk_rms);
         if let Some(level) = &self.level {
-            let milli = (rms(&mono) * 1000.0) as u32;
+            let milli = (chunk_rms * 1000.0) as u32;
             let prev = level.load(Ordering::SeqCst);
             level.store(milli.max(prev * 9 / 10), Ordering::SeqCst);
         }
         if self.playing.load(Ordering::SeqCst) {
-            let chunk_rms = rms(&mono);
             let chunk_ms = (mono.len() as u64 * 1000 / self.in_rate.max(1) as u64) as u32;
             if chunk_rms > 0.06 {
                 self.loud_ms += chunk_ms;
@@ -442,6 +443,40 @@ pub fn output_device_names() -> Vec<String> {
 /// volume slider. Process-wide: one app, one output.
 static PLAYBACK_VOLUME_PCT: AtomicU32 = AtomicU32::new(100);
 
+/// Recent per-chunk RMS values (mic input and speaker output),
+/// drained by the GUI to draw recorder-style waveforms.
+#[cfg(feature = "mic")]
+static LEVEL_HISTORY: std::sync::Mutex<std::collections::VecDeque<f32>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
+#[cfg(feature = "mic")]
+static PLAYBACK_HISTORY: std::sync::Mutex<std::collections::VecDeque<f32>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
+
+#[cfg(feature = "mic")]
+fn push_history(hist: &std::sync::Mutex<std::collections::VecDeque<f32>>, v: f32) {
+    let mut g = hist.lock().unwrap_or_else(|e| e.into_inner());
+    g.push_back(v);
+    while g.len() > 240 {
+        g.pop_front();
+    }
+}
+
+#[cfg(feature = "mic")]
+pub fn drain_level_history() -> Vec<f32> {
+    LEVEL_HISTORY
+        .lock()
+        .map(|mut g| g.drain(..).collect())
+        .unwrap_or_default()
+}
+
+#[cfg(feature = "mic")]
+pub fn drain_playback_history() -> Vec<f32> {
+    PLAYBACK_HISTORY
+        .lock()
+        .map(|mut g| g.drain(..).collect())
+        .unwrap_or_default()
+}
+
 /// Live playback level (milli-RMS of samples actually written
 /// to the output callback), read by the GUI orb's speaking
 /// animation. 0 when nothing is playing.
@@ -530,10 +565,9 @@ pub fn play_pcm(
                     n += 1;
                 }
                 if n > 0 {
-                    PLAYBACK_LEVEL_MILLI.store(
-                        ((acc / n as f32).sqrt() * 1000.0) as u32,
-                        Ordering::SeqCst,
-                    );
+                    let lvl = (acc / n as f32).sqrt();
+                    PLAYBACK_LEVEL_MILLI.store((lvl * 1000.0) as u32, Ordering::SeqCst);
+                    push_history(&PLAYBACK_HISTORY, lvl);
                 }
                 if guard.is_empty() {
                     if started {
@@ -569,10 +603,9 @@ pub fn play_pcm(
                             n += 1;
                         }
                         if n > 0 {
-                            PLAYBACK_LEVEL_MILLI.store(
-                                ((acc / n as f32).sqrt() * 1000.0) as u32,
-                                Ordering::SeqCst,
-                            );
+                            let lvl = (acc / n as f32).sqrt();
+                            PLAYBACK_LEVEL_MILLI.store((lvl * 1000.0) as u32, Ordering::SeqCst);
+                            push_history(&PLAYBACK_HISTORY, lvl);
                         }
                         if guard.is_empty() {
                             if started {
@@ -605,10 +638,9 @@ pub fn play_pcm(
                             n += 1;
                         }
                         if n > 0 {
-                            PLAYBACK_LEVEL_MILLI.store(
-                                ((acc / n as f32).sqrt() * 1000.0) as u32,
-                                Ordering::SeqCst,
-                            );
+                            let lvl = (acc / n as f32).sqrt();
+                            PLAYBACK_LEVEL_MILLI.store((lvl * 1000.0) as u32, Ordering::SeqCst);
+                            push_history(&PLAYBACK_HISTORY, lvl);
                         }
                         if guard.is_empty() {
                             if started {
